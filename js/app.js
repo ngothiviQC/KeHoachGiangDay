@@ -161,7 +161,7 @@
     if (saved && saved.edited && saved.sig === dataSig) { st = saved; return; }
     const p = planNow();
     st = { sig: dataSig, days: p.lich.days.map((d) => ({ thu: d.thu, ngay: d.ngay, sang: pad3(d.sang), chieu: pad3(d.chieu) })), cfg: {}, notes: p.notes };
-    p.lessons.forEach((l) => { st.cfg[l.key] = { mode: l.mode, sentWeek: l.sentWeek, chuong: l.chuong || '', monLine: l.monLine || '', timeLine: l.timeLine || '', chuongPpct: l.chuongPpct || '' }; });
+    p.lessons.forEach((l) => { st.cfg[l.key] = { mode: l.mode, sentWeek: l.sentWeek, chuong: l.chuong || '', monLine: l.monLine || '', timeLine: l.timeLine || '', chuongPpct: l.chuongPpct || '', phan: l.phan || '' }; });
   }
   function save() { st.edited = true; localStorage.setItem(wkKey(week), JSON.stringify(st)); }
 
@@ -291,10 +291,10 @@
     try { const me = await KHGD.inspectSource(env, buf); if (me.titles.some((t) => /^CHƯƠNG/i.test(t))) return ''; } catch (e) { /* bỏ qua */ }
     const roman = ((l.chuongPpct || '').match(/CHƯƠNG\s+([IVXL]+)/i) || [])[1];
     if (!roman) return '';
-    const cfgTen = user && user.chuongToan && user.chuongToan[roman]; if (cfgTen) return cfgTen;
+    const cfgTen = (l.phan || 'Đại số') === 'Đại số' && user && user.chuongToan && user.chuongToan[roman]; if (cfgTen) return cfgTen;
     if (chuongCache.has(roman)) return chuongCache.get(roman);
     const re = new RegExp('^CHƯƠNG\\s+' + roman + '\\b', 'i');
-    const near = catalog.filter((c) => c.info.mon === 'Toán' && c.info.phan !== 'Hình học' && c.key !== l.key)
+    const near = catalog.filter((c) => c.info.mon === 'Toán' && (c.info.phan || 'Đại số') === (l.phan || 'Đại số') && c.key !== l.key)
       .sort((a, b) => Math.abs((a.info.weeks[0] || 99) - l.startWeek) - Math.abs((b.info.weeks[0] || 99) - l.startWeek)).slice(0, 8);
     let found = '';
     for (const c of near) {
@@ -318,7 +318,7 @@
       const pi = P.parseName(key);
       let mon = pi.mon;
       if (!mon) { const r = rowsInOrder().find((x) => x.key === key); mon = (r && HAS_GA[r.mon]) || 'Toán'; }
-      const l = { mon, key, mode: cfg.mode, sentWeek: cfg.sentWeek, chuong: cfg.chuong, monLine: cfg.monLine, timeLine: cfg.timeLine, chuongPpct: cfg.chuongPpct, startWeek: pi.weeks.length ? Math.min.apply(null, pi.weeks) : week };
+      const l = { mon, key, mode: cfg.mode, sentWeek: cfg.sentWeek, chuong: cfg.chuong, monLine: cfg.monLine, timeLine: cfg.timeLine, chuongPpct: cfg.chuongPpct, phan: cfg.phan, startWeek: pi.weeks.length ? Math.min.apply(null, pi.weeks) : week };
       if (mon === 'Toán' && !l.chuong) l.chuong = await findChuong(l, sources[key]);
       lessons.push(l);
     }
