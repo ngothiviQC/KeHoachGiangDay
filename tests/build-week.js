@@ -5,7 +5,7 @@ let DOMParser, XMLSerializer;
 if (process.env.DOM === 'jsdom') { const w = new (require('jsdom').JSDOM)('').window; DOMParser = w.DOMParser; XMLSerializer = w.XMLSerializer; }
 else ({ DOMParser, XMLSerializer } = require('@xmldom/xmldom'));
 const KHGD = require('../js/builder.js');
-const core = require('../js/plan.js');
+const core = require("../js/plan.js");
 (async () => {
   const [week, dir, tpl, out] = process.argv.slice(2);
   const data = require('../data/lich.js');

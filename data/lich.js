@@ -4,6 +4,9 @@
   else root.KH_LICH = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   return {
+  "giaoVienDuocPhep": [
+    { "ten": "Ngô Thị Vân", "truong": "THCS Lơ Ku", "to": "Tổ Tự Nhiên" }
+  ],
   "mauTuan": {
     "gocTuan1": "2026-09-07",
     "giaoVien": "Ngô Thị Vân",

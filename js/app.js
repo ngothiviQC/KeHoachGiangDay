@@ -49,15 +49,37 @@
   async function readBuf(file) { return file.arrayBuffer(); }
 
   // ---------------------------------------------------------- tệp nguồn
+  const bundled = (window.KH_FILES || []).map(nfc);
+  const bufCache = new Map();
+  async function getBuf(key) {
+    const rec = await idb.get('f:' + key);           // file người dùng tự nạp được ưu tiên
+    if (rec) return rec.buf;
+    if (bufCache.has(key)) return bufCache.get(key);
+    const r = await fetch('data/giaoan/' + encodeURIComponent(key));
+    if (!r.ok) throw new Error('Không tải được giáo án: ' + key + ' (' + r.status + ')');
+    const b = await r.arrayBuffer(); bufCache.set(key, b);
+    return b;
+  }
+  async function getTemplate() {
+    const tpl = await idb.get('template');
+    if (tpl) return tpl.buf;
+    if (bufCache.has('__tpl')) return bufCache.get('__tpl');
+    const r = await fetch('data/template.docx');
+    if (!r.ok) throw new Error('Không tải được biểu mẫu (' + r.status + ')');
+    const b = await r.arrayBuffer(); bufCache.set('__tpl', b);
+    return b;
+  }
+
   async function refreshCatalog() {
-    const keys = (await idb.keys()).filter((k) => String(k).startsWith('f:'));
-    catalog = keys.map((k) => ({ key: k.slice(2), name: k.slice(2), info: P.parseName(k.slice(2)) }));
+    const own = (await idb.keys()).filter((k) => String(k).startsWith('f:')).map((k) => k.slice(2));
+    const names = Array.from(new Set(bundled.concat(own))).sort((x, y) => x.localeCompare(y, 'vi'));
+    catalog = names.map((n) => ({ key: n, name: n, info: P.parseName(n) }));
     const tpl = await idb.get('template');
     templateName = tpl ? tpl.name : '';
-    say($('st-template'), tpl ? 'Đã lưu: ' + tpl.name : 'Chưa có biểu mẫu', tpl ? 'ok' : '');
+    say($('st-template'), tpl ? 'Đang dùng biểu mẫu riêng: ' + tpl.name : 'Đang dùng biểu mẫu có sẵn', 'ok');
     const c = { 'Toán': 0, 'HĐTN': 0, 'Công nghệ': 0, '': 0 };
     catalog.forEach((x) => { c[x.info.mon] = (c[x.info.mon] || 0) + 1; });
-    say($('st-files'), catalog.length ? catalog.length + ' giáo án (Toán ' + c['Toán'] + ', HĐTN ' + c['HĐTN'] + ', Công nghệ ' + c['Công nghệ'] + (c[''] ? ', khác ' + c[''] : '') + ')' : 'Chưa có giáo án', catalog.length ? 'ok' : '');
+    say($('st-files'), catalog.length + ' giáo án có sẵn (Toán ' + c['Toán'] + ', HĐTN ' + c['HĐTN'] + ', Công nghệ ' + c['Công nghệ'] + (c[''] ? ', khác ' + c[''] : '') + ')' + (own.length ? ' — gồm ' + own.length + ' file bạn nạp thêm' : ''), 'ok');
   }
 
   async function addFiles(fileList) {
@@ -109,10 +131,8 @@
 
   async function getInfo(key) {
     if (infoCache.has(key)) return infoCache.get(key);
-    const rec = await idb.get('f:' + key);
-    if (!rec) return null;
     let info = null;
-    try { info = await KHGD.inspectSource(env, rec.buf); } catch (e) { info = null; }
+    try { info = await KHGD.inspectSource(env, await getBuf(key)); } catch (e) { info = null; }
     infoCache.set(key, info);
     return info;
   }
@@ -220,47 +240,85 @@
     }
   }
 
-  // ---------------------------------------------------------- xuất file
+  // ---------------------------------------------------------- tạo / xem trước / xuất file
+  async function buildCurrent() {
+    const template = await getTemplate();
+    const rng = P.weekRange(week, DATA.mauTuan.gocTuan1);
+    const keys = keysInOrder();
+    const lessons = []; const sources = {};
+    for (const key of keys) {
+      sources[key] = await getBuf(key);
+      const cfg = st.cfg[key] || defaultCfg(key);
+      if (cfg.mode === 'sent' && !cfg.sentWeek) throw new Error('Giáo án "' + key + '": hãy nhập tuần đã gửi.');
+      const pi = P.parseName(key);
+      let mon = pi.mon;
+      if (!mon) { const r = rowsInOrder().find((x) => x.key === key); mon = (r && HAS_GA[r.mon]) || 'Toán'; }
+      lessons.push({ mon, key, mode: cfg.mode, sentWeek: cfg.sentWeek, chuong: cfg.chuong, monLine: cfg.monLine, timeLine: cfg.timeLine });
+    }
+    const lich = {
+      tuan: week, tu: rng.tu, den: rng.den, ngaySoan: fmtDate(st.meta.ngaySoan),
+      giaoVien: $('in-gv').value.trim(), to: $('in-to').value.trim(),
+      days: st.days.map((d) => ({ thu: d.thu, ngay: d.ngay, sang: d.sang.map(({ key, ...r }) => r), chieu: d.chieu.map(({ key, ...r }) => r) })),
+    };
+    return KHGD.build({ env, template, lich, lessons, sources });
+  }
+  const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
   async function exportDocx() {
     const out = $('st-export'); const btn = $('btn-export');
     try {
       btn.disabled = true; say(out, 'Đang tạo file…');
-      const tpl = await idb.get('template');
-      if (!tpl) throw new Error('Chưa tải biểu mẫu (.docx) ở mục 1.');
-      const rng = P.weekRange(week, DATA.mauTuan.gocTuan1);
-      const keys = keysInOrder();
-      const lessons = []; const sources = {};
-      for (const key of keys) {
-        const rec = await idb.get('f:' + key);
-        if (!rec) throw new Error('Chưa tải giáo án: ' + key + '\nHãy chọn lại thư mục giáo án ở mục 1.');
-        sources[key] = rec.buf;
-        const cfg = st.cfg[key] || defaultCfg(key);
-        if (cfg.mode === 'sent' && !cfg.sentWeek) throw new Error('Giáo án "' + key + '": hãy nhập tuần đã gửi.');
-        const pi = P.parseName(key);
-        let mon = pi.mon;
-        if (!mon) { const r = rowsInOrder().find((x) => x.key === key); mon = (r && HAS_GA[r.mon]) || 'Toán'; }
-        lessons.push({ mon, key, mode: cfg.mode, sentWeek: cfg.sentWeek, chuong: cfg.chuong, monLine: cfg.monLine, timeLine: cfg.timeLine });
-      }
-      const lich = {
-        tuan: week, tu: rng.tu, den: rng.den, ngaySoan: fmtDate(st.meta.ngaySoan),
-        giaoVien: $('in-gv').value.trim(), to: $('in-to').value.trim(),
-        days: st.days.map((d) => ({ thu: d.thu, ngay: d.ngay, sang: d.sang.map(({ key, ...r }) => r), chieu: d.chieu.map(({ key, ...r }) => r) })),
-      };
-      const data = await KHGD.build({ env, template: tpl.buf, lich, lessons, sources });
-      const blob = new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+      const data = await buildCurrent();
+      const blob = new Blob([data], { type: DOCX_MIME });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'KHGH Tuần ' + week + '.docx';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      say(out, 'Đã tạo “KHGH Tuần ' + week + '.docx” (' + lessons.length + ' giáo án).', 'ok');
+      say(out, 'Đã tạo “KHGH Tuần ' + week + '.docx”.', 'ok');
     } catch (e) {
       console.error(e); say(out, 'Lỗi: ' + (e && e.message ? e.message : e), 'err');
     } finally { btn.disabled = false; }
   }
 
+  async function previewDocx() {
+    const out = $('st-export'); const btn = $('btn-preview'); const box = $('preview');
+    try {
+      btn.disabled = true; say(out, 'Đang dựng bản xem trước…');
+      const data = await buildCurrent();
+      box.innerHTML = '';
+      if (!window.docx || !window.docx.renderAsync) throw new Error('Thiếu thư viện xem trước (docx-preview).');
+      await window.docx.renderAsync(new Blob([data], { type: DOCX_MIME }), box, null, { className: 'docx', inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: false });
+      $('sec-preview').hidden = false;
+      $('sec-preview').scrollIntoView({ behavior: 'smooth' });
+      say(out, 'Xem trước bên dưới. Muốn sửa gì thì chỉnh ở mục 3, 4 rồi bấm “Xem trước” lại; hài lòng thì bấm “Xuất file Word”.', 'ok');
+    } catch (e) {
+      console.error(e); say(out, 'Lỗi: ' + (e && e.message ? e.message : e), 'err');
+    } finally { btn.disabled = false; }
+  }
+
+  // ---------------------------------------------------------- đăng nhập
+  const norm = (s) => nfc(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  function checkLogin(ten, truong) {
+    const list = DATA.giaoVienDuocPhep || [];
+    return list.find((g) => norm(g.ten) === norm(ten) && norm(truong).indexOf(norm(g.truong)) >= 0 && norm(truong).length <= norm(g.truong).length + 12) || null;
+  }
+
   // ---------------------------------------------------------- khởi động
   async function init() {
     await idb.open();
-    $('in-gv').value = meta.giaoVien || DATA.mauTuan.giaoVien;
-    $('in-to').value = meta.to || DATA.mauTuan.to;
+    const enter = (g) => {
+      sessionStorage.setItem('kh.user', JSON.stringify(g));
+      $('login').hidden = true; $('app').hidden = false;
+      $('who').textContent = g.ten + ' — ' + g.truong;
+      $('in-gv').value = g.ten; $('in-to').value = g.to || '';
+    };
+    const saved = (() => { try { return JSON.parse(sessionStorage.getItem('kh.user') || 'null'); } catch (e) { return null; } })();
+    $('login-form').onsubmit = (ev) => {
+      ev.preventDefault();
+      const g = checkLogin($('lg-ten').value, $('lg-truong').value);
+      if (!g) { say($('lg-msg'), 'Không tìm thấy giáo viên này trong danh sách. Hãy nhập đúng họ tên và tên trường.', 'err'); return; }
+      enter(g);
+    };
+    $('btn-logout').onclick = () => { sessionStorage.removeItem('kh.user'); location.reload(); };
+    if (saved && checkLogin(saved.ten, saved.truong)) enter(saved);
     const sw = $('sel-week');
     for (let i = 1; i <= 40; i++) { const o = document.createElement('option'); o.value = i; o.textContent = i; sw.appendChild(o); }
     const guess = (() => { const t = new Date(); const g = DATA.mauTuan.gocTuan1.split('-').map(Number); const days = Math.floor((t - new Date(g[0], g[1] - 1, g[2])) / 86400000); return Math.min(40, Math.max(1, Math.floor(days / 7) + 1)); })();
@@ -271,8 +329,6 @@
 
     sw.onchange = () => { localStorage.setItem('kh.lastWeek', sw.value); loadWeek(+sw.value, false); };
     $('in-soan').onchange = () => { st.meta.ngaySoan = $('in-soan').value; save(); };
-    const saveMeta = () => localStorage.setItem('kh.meta', JSON.stringify({ giaoVien: $('in-gv').value, to: $('in-to').value }));
-    $('in-gv').oninput = saveMeta; $('in-to').oninput = saveMeta;
     $('btn-reset').onclick = () => { if (confirm('Xoá phần đã sửa của tuần ' + week + ' và gợi ý lại từ đầu?')) { localStorage.removeItem(wkKey(week)); loadWeek(week, true); } };
     $('in-template').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
@@ -287,6 +343,7 @@
       infoCache.clear(); await refreshCatalog(); loadWeek(week, false);
     };
     $('btn-export').onclick = exportDocx;
+    $('btn-preview').onclick = previewDocx;
   }
   init().catch((e) => { console.error(e); document.body.insertAdjacentHTML('afterbegin', '<p style="color:#c62828;padding:12px">Không khởi động được: ' + e.message + '</p>'); });
 })();

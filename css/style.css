@@ -32,3 +32,13 @@ input[type=text],input[type=date],select,textarea{font:inherit;border:1px solid 
 .lesson .fields input{color:var(--ink);font-size:14px}
 .lesson .mode{display:flex;gap:14px;align-items:center;margin-bottom:6px}
 .lesson .mode input[type=number]{width:60px}
+[hidden]{display:none!important}
+.login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+.loginbox{width:min(420px,100%);display:flex;flex-direction:column;gap:12px}
+.loginbox h1{margin:0;font-size:22px}
+.loginbox label{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.loginbox input{padding:8px 10px;font-size:16px}
+.link{background:none;border:0;color:var(--accent);cursor:pointer;font:inherit;text-decoration:underline;padding:0 4px}
+.adv{margin-top:10px}.adv summary{cursor:pointer;color:var(--accent)}.adv .btn{margin:4px 6px 4px 0}
+.preview{background:#e9edf2;padding:12px;overflow:auto;max-height:80vh;border-radius:8px}
+.preview .docx-wrapper{background:transparent!important;padding:0!important}
