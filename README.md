@@ -13,6 +13,13 @@ Dữ liệu có sẵn trong repo: biểu mẫu `data/template.docx`, giáo án `
 
 > **Lưu ý về đăng nhập:** đây chỉ là bước xác nhận cho đúng người dùng, **không phải bảo mật**. Repo công khai nên ai cũng tải được các file trong `data/`. Không đưa thông tin nhạy cảm vào repo.
 
+## Dữ liệu giáo viên cần nạp
+Mục **“Chuẩn bị dữ liệu”** trên trang có danh sách kiểm tra (✓/!) cho từng thứ:
+1. **Biểu mẫu** – nút *Chọn file BIỂU MẪU (.docx)* → `Format kế hoạch giảng dạy.docx` (trang kiểm tra file có đủ các mục cần thiết).
+2. **Giáo án** – nút *Chọn THƯ MỤC GIÁO ÁN* → thư mục `Giáo án` (trong đó TOÁN 7, HĐTN 7, CÔNG NGHỆ 6). Chỉ nhận `.docx`; tên file nên có “Tuần …”, riêng HĐTN/Công nghệ thêm “Tiết …”.
+   Nút *Thêm 1 vài file giáo án lẻ* để bổ sung; *Xoá dữ liệu đã nạp* để làm lại.
+Thời khóa biểu hiện được điền sẵn trong `data/lich.js` (cô Vân); giáo viên khác tự điền bảng ở mục 2.
+
 ## Cấu trúc
 - `index.html`, `css/style.css`, `js/app.js` — giao diện.
 - `js/builder.js` — ghép file .docx (xử lý OOXML, chép ảnh/biểu đồ, chuẩn hoá cỡ chữ, giãn dòng, bề rộng bảng theo biểu mẫu).

@@ -36,19 +36,38 @@
     <label>Tổ chuyên môn <input id="in-to" type="text"></label>
     <button class="btn ghost" id="btn-reset" type="button">Gợi ý lại tuần này</button>
   </div>
-  <div class="status" id="st-files"></div>
-  <details class="adv">
-    <summary>Nâng cao: dùng biểu mẫu / giáo án riêng</summary>
-    <p class="muted">Mặc định trang dùng dữ liệu có sẵn. Nếu cần, bạn có thể nạp thêm file của mình (lưu trong trình duyệt, được ưu tiên hơn file có sẵn).</p>
-    <label class="btn ghost" for="in-template">Chọn file biểu mẫu (.docx)</label>
-    <input id="in-template" type="file" accept=".docx" hidden>
-    <label class="btn ghost" for="in-folder">Chọn thư mục giáo án</label>
-    <input id="in-folder" type="file" webkitdirectory multiple hidden>
-    <label class="btn ghost" for="in-files">Thêm file lẻ</label>
-    <input id="in-files" type="file" accept=".docx" multiple hidden>
-    <button class="btn ghost" id="btn-clear" type="button">Xoá file đã nạp</button>
-    <div class="status" id="st-template"></div>
-  </details>
+</section>
+
+<section class="card" id="sec-data">
+  <h2>Chuẩn bị dữ liệu <small>(làm một lần, trình duyệt sẽ nhớ)</small></h2>
+  <p class="muted">Để xuất được kế hoạch giảng dạy cần đúng <b>2 thứ</b>. Trang đã có sẵn dữ liệu mẫu; nếu muốn dùng của bạn, hãy nạp đúng như hướng dẫn dưới đây.</p>
+  <div class="needs">
+    <div class="need">
+      <h3>① Biểu mẫu kế hoạch giảng dạy</h3>
+      <p>Đúng <b>1 file Word</b> tên <i>“Format kế hoạch giảng dạy.docx”</i> (file mẫu có bảng “Lịch báo giảng”, “*MÔN TOÁN”, “HOẠT ĐỘNG TRẢI NGHIỆM HƯỚNG NGHIỆP”, “MÔN CÔNG NGHỆ”).</p>
+      <label class="btn" for="in-template">Chọn file BIỂU MẪU (.docx)</label>
+      <input id="in-template" type="file" accept=".docx" hidden>
+    </div>
+    <div class="need">
+      <h3>② Thư mục “Giáo án”</h3>
+      <p>Chọn <b>thư mục gốc “Giáo án”</b> — bên trong có các thư mục con <i>TOÁN 7, HĐTN 7, CÔNG NGHỆ 6</i>. Chỉ nhận file <b>.docx</b>. Tên file phải có <b>“Tuần …”</b> (HĐTN và Công nghệ có thêm <b>“Tiết …”</b>), ví dụ:</p>
+      <ul class="ex">
+        <li>TOÁN 7 (ĐẠI SỐ)_ BÀI 18_<b>TUẦN 14,15</b>_HKI.docx</li>
+        <li>VÂN- HĐTN 7 (<b>Tuần 15; Tiết 43,44,45</b>).docx</li>
+        <li>HƯƠNG - CÔNG NGHỆ 6 (<b>Tuần 15; Tiết 15</b>).docx</li>
+      </ul>
+      <label class="btn" for="in-folder">Chọn THƯ MỤC GIÁO ÁN</label>
+      <input id="in-folder" type="file" webkitdirectory multiple hidden>
+      <label class="btn ghost" for="in-files">Thêm 1 vài file giáo án lẻ</label>
+      <input id="in-files" type="file" accept=".docx" multiple hidden>
+    </div>
+  </div>
+  <h3 class="chk-title">Kiểm tra dữ liệu</h3>
+  <ul id="checklist" class="checklist"></ul>
+  <button class="btn ghost" id="btn-clear" type="button">Xoá dữ liệu đã nạp (quay về dữ liệu có sẵn)</button>
+  <p class="muted">Lịch báo giảng ở mục 2 được điền sẵn từ thời khóa biểu của cô Vân. Giáo viên khác: tự điền bảng (hoặc nhờ quản trị viên thêm thời khóa biểu của mình vào <code>data/lich.js</code>).</p>
+  <div class="status" id="st-template" hidden></div><div id="st-files" hidden></div>
+
 </section>
 
 <section class="card" id="sec-lich">

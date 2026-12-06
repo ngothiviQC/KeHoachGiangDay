@@ -42,3 +42,11 @@ input[type=text],input[type=date],select,textarea{font:inherit;border:1px solid 
 .adv{margin-top:10px}.adv summary{cursor:pointer;color:var(--accent)}.adv .btn{margin:4px 6px 4px 0}
 .preview{background:#e9edf2;padding:12px;overflow:auto;max-height:80vh;border-radius:8px}
 .preview .docx-wrapper{background:transparent!important;padding:0!important}
+
+.needs{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:800px){.needs{grid-template-columns:1fr}}
+.need{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fbfcfd}
+.need h3,.chk-title{margin:0 0 4px;font-size:15px}.need p{margin:4px 0 8px;font-size:14px}
+.need .btn{margin:2px 6px 2px 0}.ex{margin:4px 0 10px;padding-left:18px;font-size:13px;color:var(--mute)}.ex b{color:var(--ink)}
+.checklist{list-style:none;padding:0;margin:6px 0 12px}.checklist li{padding:2px 0 2px 26px;position:relative;font-size:14px}
+.checklist li::before{position:absolute;left:0;content:"✔";color:var(--ok);font-weight:700}
+.checklist li.warn::before{content:"!";color:#b26a00}.checklist li.bad::before{content:"✘";color:var(--err)}

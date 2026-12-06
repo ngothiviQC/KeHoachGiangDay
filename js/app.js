@@ -76,14 +76,33 @@
     catalog = names.map((n) => ({ key: n, name: n, info: P.parseName(n) }));
     const tpl = await idb.get('template');
     templateName = tpl ? tpl.name : '';
-    say($('st-template'), tpl ? 'Đang dùng biểu mẫu riêng: ' + tpl.name : 'Đang dùng biểu mẫu có sẵn', 'ok');
-    const c = { 'Toán': 0, 'HĐTN': 0, 'Công nghệ': 0, '': 0 };
-    catalog.forEach((x) => { c[x.info.mon] = (c[x.info.mon] || 0) + 1; });
-    say($('st-files'), catalog.length + ' giáo án có sẵn (Toán ' + c['Toán'] + ', HĐTN ' + c['HĐTN'] + ', Công nghệ ' + c['Công nghệ'] + (c[''] ? ', khác ' + c[''] : '') + ')' + (own.length ? ' — gồm ' + own.length + ' file bạn nạp thêm' : ''), 'ok');
+    ownCount = own.length;
+    renderChecklist();
+  }
+
+  let ownCount = 0; let lastSkipped = 0;
+  function renderChecklist() {
+    const ul = $('checklist'); if (!ul) return;
+    const items = [];
+    const add = (cls, text) => items.push('<li class="' + cls + '">' + text + '</li>');
+    add('', 'Biểu mẫu: ' + (templateName ? 'file của bạn — <i>' + templateName + '</i>' : 'dùng file có sẵn'));
+    const by = (m) => catalog.filter((x) => x.info.mon === m);
+    const t = by('Toán');
+    const ds = t.filter((x) => x.info.phan === 'Đại số').length; const hh = t.filter((x) => x.info.phan === 'Hình học').length;
+    [['Toán', t.length, ' (Đại số ' + ds + ', Hình học ' + hh + ')'], ['HĐTN', by('HĐTN').length, ''], ['Công nghệ', by('Công nghệ').length, '']].forEach(([m, n, extra]) => {
+      add(n ? '' : 'bad', 'Giáo án ' + m + ': ' + (n ? n + ' file' + extra : 'chưa có — hãy chọn thư mục “Giáo án” có thư mục con ' + (m === 'Toán' ? 'TOÁN 7' : m === 'HĐTN' ? 'HĐTN 7' : 'CÔNG NGHỆ 6')));
+    });
+    const noWeek = catalog.filter((x) => !x.info.mon || !x.info.weeks.length);
+    if (noWeek.length) add('warn', noWeek.length + ' file không nhận ra môn/tuần từ tên file (vẫn chọn tay được): ' + noWeek.slice(0, 3).map((x) => '<i>' + x.name.replace(/\.docx$/i, '') + '</i>').join(', ') + (noWeek.length > 3 ? '…' : '') + '. Đổi tên có “Tuần …” để trang tự gợi ý.');
+    if (lastSkipped) add('warn', 'Bỏ qua ' + lastSkipped + ' file .doc cũ — hãy mở bằng Word và Lưu thành .docx rồi nạp lại.');
+    const wk = catalog.filter((x) => x.info.weeks.indexOf(week) >= 0).length;
+    add(wk ? '' : 'warn', 'Tuần ' + week + ': ' + (wk ? wk + ' giáo án có ghi “Tuần ' + week + '”' : 'chưa có giáo án nào ghi “Tuần ' + week + '” trong tên file'));
+    if (ownCount) add('', 'Bạn đã nạp thêm ' + ownCount + ' file giáo án riêng (được ưu tiên hơn file có sẵn).');
+    ul.innerHTML = items.join('');
   }
 
   async function addFiles(fileList) {
-    let n = 0; let skipped = 0;
+    let n = 0; let skipped = 0; const bad = [];
     for (const f of Array.from(fileList)) {
       const nm = nfc(f.name);
       if (nm.startsWith('~$')) continue;
@@ -91,9 +110,10 @@
       await idb.put('f:' + nm, { name: nm, buf: await readBuf(f) });
       n++;
     }
+    lastSkipped = skipped;
     await refreshCatalog();
     loadWeek(week, false);
-    say($('st-files'), $('st-files').textContent + ' — vừa thêm ' + n + ' file' + (skipped ? ' (bỏ qua ' + skipped + ' file .doc cũ, hãy lưu sang .docx)' : ''), 'ok');
+    if (!n) alert('Không tìm thấy file .docx nào trong lựa chọn của bạn.\nHãy chọn thư mục “Giáo án” (bên trong có TOÁN 7, HĐTN 7, CÔNG NGHỆ 6).');
   }
 
   // ---------------------------------------------------------- tuần
@@ -115,6 +135,7 @@
     }
     if (!st.meta.ngaySoan) st.meta.ngaySoan = today();
     $('in-soan').value = st.meta.ngaySoan;
+    renderChecklist();
     renderLich();
     renderLessons();
   }
@@ -332,15 +353,20 @@
     $('btn-reset').onclick = () => { if (confirm('Xoá phần đã sửa của tuần ' + week + ' và gợi ý lại từ đầu?')) { localStorage.removeItem(wkKey(week)); loadWeek(week, true); } };
     $('in-template').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
-      await idb.put('template', { name: f.name, buf: await readBuf(f) });
-      await refreshCatalog();
+      const buf = await readBuf(f);
+      let missing;
+      try { missing = await KHGD.checkTemplate(env, buf); } catch (err) { missing = ['file không phải .docx hợp lệ']; }
+      if (missing.length) { alert('Biểu mẫu này thiếu:\n- ' + missing.join('\n- ') + '\n\nHãy chọn đúng file “Format kế hoạch giảng dạy.docx”.'); e.target.value = ''; return; }
+      await idb.put('template', { name: f.name, buf });
+      bufCache.delete('__tpl'); await refreshCatalog(); e.target.value = '';
     };
     $('in-folder').onchange = (e) => addFiles(e.target.files).then(() => { e.target.value = ''; });
     $('in-files').onchange = (e) => addFiles(e.target.files).then(() => { e.target.value = ''; });
     $('btn-clear').onclick = async () => {
       if (!confirm('Xoá tất cả giáo án đã lưu trong trình duyệt? (Biểu mẫu được giữ lại)')) return;
       for (const k of await idb.keys()) if (String(k).startsWith('f:')) await idb.del(k);
-      infoCache.clear(); await refreshCatalog(); loadWeek(week, false);
+      for (const k of await idb.keys()) if (k === 'template') await idb.del(k);
+      infoCache.clear(); lastSkipped = 0; await refreshCatalog(); loadWeek(week, false);
     };
     $('btn-export').onclick = exportDocx;
     $('btn-preview').onclick = previewDocx;

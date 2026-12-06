@@ -619,5 +619,25 @@
     return T.zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   }
 
-  return { build, inspectSource, NS };
+  /** Kiểm tra biểu mẫu có đủ các mục mà trang cần làm mẫu định dạng; trả về danh sách mục còn thiếu. */
+  async function checkTemplate(env, data) {
+    const pkg = await openPkg(env, data);
+    const els = bodyKids(pkg);
+    const has = (re) => els.some((e) => isW(e, 'p') && re.test(txt(e).trim()));
+    const need = [
+      [/^Ngày soạn/, '“Ngày soạn … Họ và tên giáo viên”'],
+      [/^\*\s*MÔN TOÁN/i, '“*MÔN TOÁN”'],
+      [/^CHƯƠNG/i, 'dòng “CHƯƠNG …”'],
+      [/^BÀI\s*\d+/i, 'dòng “BÀI …”'],
+      [/^HOẠT ĐỘNG TRẢI NGHIỆM HƯỚNG NGHIỆP/i, '“HOẠT ĐỘNG TRẢI NGHIỆM HƯỚNG NGHIỆP”'],
+      [/^TIẾT\s*1/i, '“TIẾT 1 …”'],
+      [/^MÔN CÔNG NGHỆ/i, '“MÔN CÔNG NGHỆ”'],
+      [/^={5,}/, 'dòng “=====” trước phần ký duyệt'],
+    ];
+    const missing = need.filter(([re]) => !has(re)).map((x) => x[1]);
+    if (!els.some((e) => isW(e, 'tbl'))) missing.unshift('bảng “Lịch báo giảng”');
+    return missing;
+  }
+
+  return { build, inspectSource, checkTemplate, NS };
 });
