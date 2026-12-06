@@ -6,6 +6,12 @@
   const DATA = window.KH_LICH;
   const P = window.KHPlan;
   const A = window.KHAuto;
+  const MONS = ['', 'Chào cờ', 'Toán', 'HĐTNHN', 'Công nghệ', 'SHCN', 'SH Đội'];
+  const HAS_GA = { 'Toán': 'Toán', 'HĐTNHN': 'HĐTN', 'Công nghệ': 'Công nghệ' };
+  const FIELDS = [['tiet', 'Tiết', 'c-tiet'], ['lop', 'Lớp', 'c-lop'], ['bai', 'Tên bài dạy', ''], ['ppct', 'Tiết PPCT', 'c-ppct'], ['dd', 'ĐD DH', 'c-dd'], ['gc', 'Ghi chú', 'c-gc']];
+  const wkKey = (w) => 'kh.edit.' + w;
+  const pad3 = (rows) => { const r = (rows || []).slice(0, 3).map((x) => Object.assign({}, x)); while (r.length < 3) r.push({}); return r; };
+  const infoCache = new Map(); const shortName = (n) => n.replace(/\.docx$/i, '');
 
   // ---------------------------------------------------------- IndexedDB (lưu file giáo án)
   const idb = {
@@ -38,6 +44,7 @@
   let ctx = null;              // {tkb, ppct, nTkbSlots}
   let ownCount = 0; let lastSkipped = 0;
   let src = { tkb: '', ppct: [] };
+  let dataSig = '';
 
   const nfc = P.nfc;
   const say = (el, msg, cls) => { el.textContent = msg; el.className = 'status' + (cls ? ' ' + cls : ''); };
@@ -86,6 +93,7 @@
       Object.keys(ppct).forEach((m) => { ppct[m] = ppct[m].concat(r[m]); });
     }
     ctx = { tkb, ppct, nSlots };
+    dataSig = [src.tkb, src.ppct.map((x) => x.name).join(','), catalog.length, ownCount].join('|');
   }
 
   function renderChecklist() {
@@ -116,6 +124,7 @@
     $('week-range').textContent = 'Từ ' + rng.tu + ' đến ' + rng.den;
     const box = $('notes');
     if (!ctx) { box.innerHTML = ''; return; }
+    seedState(); renderLich(); renderLessons();
     const p = planNow();
     const items = p.lich.days.reduce((n, d) => n + d.sang.length + d.chieu.length, 0);
     const li = [];
@@ -144,6 +153,137 @@
     renderChecklist(); showWeek();
   }
 
+  // ---------------------------------------------------------- chỉnh tay (đang ẨN; bật bằng data/lich.js -> hienChinhSua hoặc thêm ?nangcao=1 vào địa chỉ)
+  let st = null;               // {days:[{thu,ngay,sang[3],chieu[3]}], cfg:{key:{...}}, edited}
+  function seedState() {
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(wkKey(week)) || 'null'); } catch (e) { saved = null; }
+    if (saved && saved.edited && saved.sig === dataSig) { st = saved; return; }
+    const p = planNow();
+    st = { sig: dataSig, days: p.lich.days.map((d) => ({ thu: d.thu, ngay: d.ngay, sang: pad3(d.sang), chieu: pad3(d.chieu) })), cfg: {}, notes: p.notes };
+    p.lessons.forEach((l) => { st.cfg[l.key] = { mode: l.mode, sentWeek: l.sentWeek, chuong: l.chuong || '', monLine: l.monLine || '', timeLine: l.timeLine || '', chuongPpct: l.chuongPpct || '' }; });
+  }
+  function save() { st.edited = true; localStorage.setItem(wkKey(week), JSON.stringify(st)); }
+
+  const rowsInOrder = () => { const out = []; st.days.forEach((d) => ['sang', 'chieu'].forEach((k) => d[k].forEach((r) => out.push(r)))); return out; };
+  const keysInOrder = () => { const seen = []; rowsInOrder().forEach((r) => { if (r.key && seen.indexOf(r.key) < 0) seen.push(r.key); }); return seen; };
+
+  function defaultCfg(key) {
+    const info = P.parseName(key);
+    const start = info.weeks.length ? Math.min.apply(null, info.weeks) : week;
+    return { mode: start < week ? 'sent' : 'full', sentWeek: start < week ? start : null, chuong: '', monLine: '', timeLine: '' };
+  }
+
+  async function getInfo(key) {
+    if (infoCache.has(key)) return infoCache.get(key);
+    let info = null;
+    try { info = await KHGD.inspectSource(env, await getBuf(key)); } catch (e) { info = null; }
+    infoCache.set(key, info);
+    return info;
+  }
+
+  async function onPickGiaoAn(row, key) {
+    row.key = key || undefined;
+    if (!key) { delete row.key; save(); renderLessons(); return; }
+    if (!st.cfg[key]) st.cfg[key] = defaultCfg(key);
+    const info = P.parseName(key);
+    const same = rowsInOrder().filter((r) => r.key === key);
+    if (!row.ppct && info.tiets.length) { const k = same.indexOf(row); if (info.tiets[k] != null) row.ppct = String(info.tiets[k]); }
+    const meta2 = await getInfo(key);
+    if (!row.bai && meta2 && meta2.titles.length && info.mon === 'Toán') row.bai = P.sentenceCase(meta2.titles[meta2.titles.length - 1]);
+    if (!row.bai && meta2 && info.mon === 'Công nghệ' && meta2.titles.length) row.bai = P.sentenceCase(meta2.titles[meta2.titles.length - 1].replace(/^TIẾT\s*\d+\s*[.:]\s*/i, ''));
+    save(); renderLich(); renderLessons();
+  }
+
+  // ---------------------------------------------------------- bảng lịch
+  function candidates(monRow) {
+    const mon = HAS_GA[monRow];
+    return catalog.filter((c) => !c.info.mon || c.info.mon === mon).sort((a, b) => {
+      const da = a.info.weeks.length ? Math.abs(Math.min.apply(null, a.info.weeks) - week) : 99;
+      const db = b.info.weeks.length ? Math.abs(Math.min.apply(null, b.info.weeks) - week) : 99;
+      return da - db || a.name.localeCompare(b.name, 'vi');
+    });
+  }
+
+  function renderLich() {
+    const t = $('tbl-lich'); t.innerHTML = '';
+    const head = document.createElement('tr');
+    ['Thứ / ngày', 'Buổi', 'Môn'].concat(FIELDS.map((f) => f[1])).concat(['Giáo án']).forEach((h) => { const th = document.createElement('th'); th.textContent = h; head.appendChild(th); });
+    t.appendChild(head);
+    st.days.forEach((d) => {
+      [['Sáng', 'sang'], ['Chiều', 'chieu']].forEach(([lab, k], si) => {
+        d[k].forEach((row, ri) => {
+          const tr = document.createElement('tr');
+          if (si === 0 && ri === 0) { const td = document.createElement('td'); td.className = 'day'; td.rowSpan = 6; td.innerHTML = d.thu + '<br>' + d.ngay; tr.appendChild(td); }
+          if (ri === 0) { const td = document.createElement('td'); td.className = 'sess'; td.rowSpan = 3; td.textContent = lab; tr.appendChild(td); }
+          // môn
+          let td = document.createElement('td'); td.className = 'c-mon';
+          const sel = document.createElement('select');
+          MONS.forEach((m) => { const o = document.createElement('option'); o.value = m; o.textContent = m; sel.appendChild(o); });
+          sel.value = row.mon || '';
+          sel.onchange = () => { row.mon = sel.value; if (!HAS_GA[row.mon]) delete row.key; save(); renderLich(); renderLessons(); };
+          td.appendChild(sel); tr.appendChild(td);
+          FIELDS.forEach(([f, , cls]) => {
+            td = document.createElement('td'); if (cls) td.className = cls;
+            const inp = document.createElement('input'); inp.type = 'text'; inp.value = row[f] || '';
+            inp.oninput = () => { row[f] = inp.value; save(); };
+            td.appendChild(inp); tr.appendChild(td);
+          });
+          td = document.createElement('td'); td.className = 'c-ga';
+          if (HAS_GA[row.mon]) {
+            const gs = document.createElement('select');
+            const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '— chọn giáo án —'; gs.appendChild(o0);
+            const cand = candidates(row.mon);
+            if (row.key && !cand.some((c) => c.key === row.key)) { const o = document.createElement('option'); o.value = row.key; o.textContent = shortName(row.key) + ' (chưa tải lên)'; gs.appendChild(o); }
+            cand.forEach((c) => { const o = document.createElement('option'); o.value = c.key; o.textContent = shortName(c.name); gs.appendChild(o); });
+            gs.value = row.key || '';
+            gs.onchange = () => onPickGiaoAn(row, gs.value);
+            td.appendChild(gs);
+          }
+          tr.appendChild(td);
+          t.appendChild(tr);
+        });
+      });
+    });
+  }
+
+  // ---------------------------------------------------------- danh sách giáo án
+  async function renderLessons() {
+    const box = $('lessons'); box.innerHTML = '';
+    const keys = keysInOrder();
+    if (!keys.length) { box.innerHTML = '<p class="muted">Chưa chọn giáo án nào ở bảng trên.</p>'; return; }
+    for (const key of keys) {
+      if (!st.cfg[key]) st.cfg[key] = defaultCfg(key);
+      const cfg = st.cfg[key]; const pi = P.parseName(key);
+      const info = await getInfo(key);
+      const d = document.createElement('div'); d.className = 'lesson';
+      const h = document.createElement('h3'); h.textContent = shortName(key);
+      const tag = document.createElement('span'); tag.className = 'tag'; tag.textContent = pi.mon || 'giáo án'; h.appendChild(tag);
+      if (!catalog.some((c) => c.key === key)) { const w = document.createElement('span'); w.className = 'tag'; w.style.color = '#c62828'; w.textContent = 'chưa tải lên'; h.appendChild(w); }
+      d.appendChild(h);
+      const mode = document.createElement('div'); mode.className = 'mode';
+      const mkRadio = (val, label) => { const l = document.createElement('label'); const r = document.createElement('input'); r.type = 'radio'; r.name = 'm-' + key; r.checked = cfg.mode === val; r.onchange = () => { cfg.mode = val; if (val === 'sent' && !cfg.sentWeek) cfg.sentWeek = pi.weeks.length ? Math.min.apply(null, pi.weeks) : week - 1; save(); renderLessons(); }; l.appendChild(r); l.appendChild(document.createTextNode(' ' + label)); return l; };
+      mode.appendChild(mkRadio('full', 'Đầy đủ nội dung'));
+      mode.appendChild(mkRadio('sent', 'Đã gửi ở tuần'));
+      const wk = document.createElement('input'); wk.type = 'number'; wk.min = 1; wk.max = 45; wk.value = cfg.sentWeek || ''; wk.disabled = cfg.mode !== 'sent';
+      wk.oninput = () => { cfg.sentWeek = +wk.value || null; save(); };
+      mode.appendChild(wk);
+      d.appendChild(mode);
+      const f = document.createElement('div'); f.className = 'fields';
+      const field = (label, prop, ph) => { const l = document.createElement('label'); l.textContent = label; const i = document.createElement('input'); i.type = 'text'; i.value = cfg[prop] || ''; i.placeholder = ph || ''; i.oninput = () => { cfg[prop] = i.value; save(); }; l.appendChild(i); return l; };
+      const srcTime = info && info.time ? info.time.replace(/^\(|\)$/g, '') : '';
+      if (pi.mon !== 'HĐTN') {
+        f.appendChild(field('Chương (để trống = lấy theo giáo án)', 'chuong', (info && info.titles.find((t) => /^CHƯƠNG/i.test(t))) || 'CHƯƠNG ...'));
+        f.appendChild(field('Dòng môn / lớp', 'monLine', pi.mon === 'Công nghệ' ? 'Môn Công nghệ; Lớp 6' : 'Môn Toán (Đại số); Lớp 7'));
+        f.appendChild(field('Dòng thời gian thực hiện', 'timeLine', srcTime || 'Thời gian thực hiện: 1 tiết (Tuần ..: Tiết ..)'));
+      } else {
+        f.appendChild(field('Dòng môn / lớp', 'monLine', 'Hoạt động trải nghiệm hướng nghiệp; Lớp 7'));
+      }
+      d.appendChild(f);
+      box.appendChild(d);
+    }
+  }
+
   // ---------------------------------------------------------- tạo / xem trước / xuất file
   const chuongCache = new Map();
   /** Giáo án không ghi dòng "CHƯƠNG …" -> lấy từ giáo án khác cùng chương (theo số La Mã trong kế hoạch giáo dục). */
@@ -167,18 +307,55 @@
   async function buildCurrent() {
     if (!ctx) throw new Error('Chưa đọc được dữ liệu.');
     const template = await getTemplate();
-    const p = planNow(); const sources = {};
-    for (const l of p.lessons) sources[l.key] = await getBuf(l.key);
-    for (const l of p.lessons) if (l.mon === 'Toán' && !l.chuong) l.chuong = await findChuong(l, sources[l.key]);
-    const lich = Object.assign({}, p.lich, { giaoVien: user.ten, to: user.to || '', days: p.lich.days.map((d) => ({ thu: d.thu, ngay: d.ngay, sang: d.sang.map(({ key, ...r }) => r), chieu: d.chieu.map(({ key, ...r }) => r) })) });
-    const lessons = p.lessons.map((l) => ({ mon: l.mon, key: l.key, mode: l.mode, sentWeek: l.sentWeek, chuong: l.chuong, monLine: l.monLine, timeLine: l.timeLine }));
+    if (!st) seedState();
+    const sources = {};
+    const keys = keysInOrder();
+    const lessons = [];
+    for (const key of keys) {
+      sources[key] = await getBuf(key);
+      const cfg = st.cfg[key] || defaultCfg(key);
+      if (cfg.mode === 'sent' && !cfg.sentWeek) throw new Error('Giáo án "' + key + '": thiếu tuần đã gửi.');
+      const pi = P.parseName(key);
+      let mon = pi.mon;
+      if (!mon) { const r = rowsInOrder().find((x) => x.key === key); mon = (r && HAS_GA[r.mon]) || 'Toán'; }
+      const l = { mon, key, mode: cfg.mode, sentWeek: cfg.sentWeek, chuong: cfg.chuong, monLine: cfg.monLine, timeLine: cfg.timeLine, chuongPpct: cfg.chuongPpct, startWeek: pi.weeks.length ? Math.min.apply(null, pi.weeks) : week };
+      if (mon === 'Toán' && !l.chuong) l.chuong = await findChuong(l, sources[key]);
+      lessons.push(l);
+    }
+    const rng = P.weekRange(week, DATA.mauTuan.gocTuan1);
+    const lich = { tuan: week, tu: rng.tu, den: rng.den, ngaySoan: fmtDate($('in-soan').value), giaoVien: user.ten, to: user.to || '',
+      days: st.days.map((d) => ({ thu: d.thu, ngay: d.ngay, sang: d.sang.map(({ key, ...r }) => r), chieu: d.chieu.map(({ key, ...r }) => r) })) };
     return KHGD.build({ env, template, lich, lessons, sources });
   }
+  /** Kiểm tra dữ liệu trước khi xem trước / xuất. hard = không thể tạo; soft = tạo được nhưng thiếu. */
+  function problems() {
+    const hard = []; const soft = [];
+    if (!ctx) { hard.push('Chưa đọc được dữ liệu.'); return { hard, soft }; }
+    if (!ctx.nSlots) hard.push('Thời khóa biểu: không tìm thấy tiết nào của “' + user.tenNgan + '”. Hãy nạp đúng file thời khóa biểu.');
+    const n = (m) => src.ppct.reduce((t, x) => t + x[m], 0);
+    const need = { 'Toán': ['Toán', 'toan', 'Toán'], 'HĐTNHN': ['HĐTN', 'hdtn', 'HĐTN'], 'Công nghệ': ['Công nghệ', 'cn', 'Công nghệ'] };
+    (user.mon || []).forEach((m) => {
+      const x = need[m]; if (!x) return;
+      if (!n(x[1])) hard.push('Kế hoạch giáo dục ' + x[0] + ': chưa có (hoặc không đọc được). Hãy chọn file “Phụ lục III” của môn này.');
+      if (!catalog.some((c) => c.info.mon === x[2])) hard.push('Giáo án ' + x[0] + ': chưa có file nào. Hãy chọn thư mục “Giáo án”.');
+    });
+    const planned = planNow();
+    planned.notes.forEach((t) => soft.push(t));
+    return { hard, soft };
+  }
+  function gate(out) {
+    const pr = problems();
+    if (pr.hard.length) { say(out, 'Chưa đủ dữ liệu: ' + pr.hard.join(' ✱ '), 'err'); alert('Chưa đủ dữ liệu để tạo kế hoạch:\n- ' + pr.hard.join('\n- ')); return false; }
+    if (pr.soft.length && !confirm('Tuần ' + week + ' còn thiếu:\n- ' + pr.soft.slice(0, 8).join('\n- ') + '\n\nVẫn tạo file (phần thiếu sẽ để trống)?')) return false;
+    return true;
+  }
+
   const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
   async function exportDocx() {
     const out = $('st-export'); const btn = $('btn-export');
     try {
+      if (!gate(out)) return;
       btn.disabled = true; say(out, 'Đang tạo file…');
       const data = await buildCurrent();
       const blob = new Blob([data], { type: DOCX_MIME });
@@ -193,6 +370,7 @@
   async function previewDocx() {
     const out = $('st-export'); const btn = $('btn-preview'); const box = $('preview');
     try {
+      if (!gate(out)) return;
       btn.disabled = true; say(out, 'Đang dựng bản xem trước…');
       const data = await buildCurrent();
       box.innerHTML = '';
@@ -257,6 +435,8 @@
       for (const k of await idb.keys()) { const s = String(k); if (s.startsWith('f:') || s.startsWith('p:') || s === 'tkb' || s === 'template') await idb.del(k); }
       lastSkipped = 0; await reload();
     };
+    $('btn-reset').onclick = () => { if (confirm('Xoá phần đã chỉnh tay của tuần ' + week + ' và lập lại từ dữ liệu?')) { localStorage.removeItem(wkKey(week)); showWeek(); } };
+    if (DATA.hienChinhSua || /nangcao/.test(location.search)) $('adv').hidden = false;
     $('btn-export').onclick = exportDocx;
     $('btn-preview').onclick = previewDocx;
   }

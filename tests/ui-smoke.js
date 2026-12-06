@@ -9,13 +9,16 @@ vc.on('jsdomError', (e) => { if (!/navigation/.test(e.message)) console.log('[js
 (async () => {
   const [week, out, ten, truong] = process.argv.slice(2);
   const root = path.join(__dirname, '..');
+  if (process.env.BAD) { // dữ liệu sai: nạp biểu mẫu làm "thời khóa biểu"
+    await new Promise((res, rej) => { const rq = indexedDB.open('khgd', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('kv'); rq.onsuccess = () => { const t = rq.result.transaction('kv', 'readwrite'); const b = fs.readFileSync(path.join(root, 'data/template.docx')); t.objectStore('kv').put({ name: 'sai.docx', buf: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }, 'tkb'); t.oncomplete = () => { rq.result.close(); res(); }; }; rq.onerror = () => rej(rq.error); });
+  }
   const dom = await JSDOM.fromFile(path.join(root, 'index.html'), {
     virtualConsole: vc, runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true,
     beforeParse(w) {
       const mem = {}; const mk = () => ({ getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } });
       Object.defineProperty(w, 'localStorage', { value: mk() }); Object.defineProperty(w, 'sessionStorage', { value: mk() });
       Object.defineProperty(w, 'JSZip', { get: () => require('jszip'), set: () => {}, configurable: true });
-      w.indexedDB = indexedDB; w.IDBKeyRange = IDBKeyRange; w.confirm = () => true;
+      w.indexedDB = indexedDB; w.IDBKeyRange = IDBKeyRange; w.confirm = () => true; w.alert = (m) => console.log('[alert]', String(m).split(String.fromCharCode(10)).join(' / '));
       w.fetch = async (u) => { const p = path.join(root, decodeURIComponent(u)); if (!fs.existsSync(p)) return { ok: false, status: 404 }; const b = fs.readFileSync(p); const ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); return { ok: true, status: 200, arrayBuffer: async () => ab }; };
       w.URL.createObjectURL = (b) => { w.__blob = b; return 'blob:x'; }; w.URL.revokeObjectURL = () => {};
     },
@@ -32,6 +35,7 @@ vc.on('jsdomError', (e) => { if (!/navigation/.test(e.message)) console.log('[js
   console.log([...d.querySelectorAll('#checklist li')].map((x) => '  - ' + x.textContent).join('\n'));
   const sel = d.getElementById('sel-week'); sel.value = week; sel.dispatchEvent(new w.Event('change'));
   await new Promise((r) => setTimeout(r, 4000));
+  console.log('bảng chỉnh tay (ẩn):', d.querySelectorAll('#tbl-lich tr').length, 'hàng,', d.querySelectorAll('.lesson').length, 'giáo án, ẩn =', d.getElementById('adv').hidden);
   console.log('tuần:', [...d.querySelectorAll('#notes li')].map((x) => x.textContent).join(' | '));
   d.getElementById('in-soan').value = '2026-12-06'; d.getElementById('in-soan').dispatchEvent(new w.Event('change'));
   d.getElementById('btn-export').click();
