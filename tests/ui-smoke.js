@@ -29,10 +29,10 @@ vc.on('jsdomError', (e) => { if (!/navigation/.test(e.message)) console.log('[js
   login(ten || 'ngô  thị vân', truong || 'Trường THCS Lơ Ku');
   console.log('đăng nhập đúng -> app ẩn:', d.getElementById('app').hidden, '|', d.getElementById('who').textContent);
   await new Promise((r) => setTimeout(r, 500));
-  console.log(d.getElementById('st-files').textContent);
+  console.log([...d.querySelectorAll('#checklist li')].map((x) => '  - ' + x.textContent).join('\n'));
   const sel = d.getElementById('sel-week'); sel.value = week; sel.dispatchEvent(new w.Event('change'));
   await new Promise((r) => setTimeout(r, 4000));
-  console.log('số hàng bảng:', d.querySelectorAll('#tbl-lich tr').length, '| giáo án:', [...d.querySelectorAll('.lesson h3')].map((h) => h.firstChild.textContent).join(' ; '));
+  console.log('tuần:', [...d.querySelectorAll('#notes li')].map((x) => x.textContent).join(' | '));
   d.getElementById('in-soan').value = '2026-12-06'; d.getElementById('in-soan').dispatchEvent(new w.Event('change'));
   d.getElementById('btn-export').click();
   for (let i = 0; i < 60 && !w.__blob; i++) await new Promise((r) => setTimeout(r, 500));

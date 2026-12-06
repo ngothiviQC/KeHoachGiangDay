@@ -22,35 +22,28 @@
 <div id="app" hidden>
 <header>
   <h1>Kế hoạch giảng dạy theo tuần</h1>
-  <p>Chọn tuần → kiểm tra lịch báo giảng và giáo án → xem trước → xuất file Word. <span class="muted">Đang đăng nhập: <b id="who"></b> <button class="link" id="btn-logout" type="button">đăng xuất</button></span></p>
+  <p>Nạp dữ liệu → chọn tuần → xem trước → xuất file Word. <span class="muted">Đang đăng nhập: <b id="who"></b> <button class="link" id="btn-logout" type="button">đăng xuất</button></span></p>
 </header>
 <main>
 
-<section class="card" id="sec-week">
-  <h2>1. Chọn tuần</h2>
-  <div class="row">
-    <label>Tuần <select id="sel-week"></select></label>
-    <span id="week-range" class="muted"></span>
-    <label>Ngày soạn <input id="in-soan" type="date"></label>
-    <label>Giáo viên <input id="in-gv" type="text" readonly></label>
-    <label>Tổ chuyên môn <input id="in-to" type="text"></label>
-    <button class="btn ghost" id="btn-reset" type="button">Gợi ý lại tuần này</button>
-  </div>
-</section>
-
 <section class="card" id="sec-data">
-  <h2>Chuẩn bị dữ liệu <small>(làm một lần, trình duyệt sẽ nhớ)</small></h2>
-  <p class="muted">Để xuất được kế hoạch giảng dạy cần đúng <b>2 thứ</b>. Trang đã có sẵn dữ liệu mẫu; nếu muốn dùng của bạn, hãy nạp đúng như hướng dẫn dưới đây.</p>
+  <h2>1. Dữ liệu <small>(trang đã có sẵn dữ liệu mẫu; nạp file của bạn để thay thế — trình duyệt sẽ nhớ)</small></h2>
   <div class="needs">
     <div class="need">
-      <h3>① Biểu mẫu kế hoạch giảng dạy</h3>
-      <p>Đúng <b>1 file Word</b> tên <i>“Format kế hoạch giảng dạy.docx”</i> (file mẫu có bảng “Lịch báo giảng”, “*MÔN TOÁN”, “HOẠT ĐỘNG TRẢI NGHIỆM HƯỚNG NGHIỆP”, “MÔN CÔNG NGHỆ”).</p>
-      <label class="btn" for="in-template">Chọn file BIỂU MẪU (.docx)</label>
-      <input id="in-template" type="file" accept=".docx" hidden>
+      <h3>① Thời khóa biểu</h3>
+      <p>1 file Word <b>.docx</b> có 2 bảng: <b>buổi sáng</b> rồi <b>buổi chiều</b>, mỗi ô ghi <i>“Môn – Giáo viên”</i>. Trang tự lọc các tiết của bạn theo tên.</p>
+      <label class="btn" for="in-tkb">Chọn file THỜI KHÓA BIỂU (.docx)</label>
+      <input id="in-tkb" type="file" accept=".docx" hidden>
     </div>
     <div class="need">
-      <h3>② Thư mục “Giáo án”</h3>
-      <p>Chọn <b>thư mục gốc “Giáo án”</b> — bên trong có các thư mục con <i>TOÁN 7, HĐTN 7, CÔNG NGHỆ 6</i>. Chỉ nhận file <b>.docx</b>. Tên file phải có <b>“Tuần …”</b> (HĐTN và Công nghệ có thêm <b>“Tiết …”</b>), ví dụ:</p>
+      <h3>② Kế hoạch giáo dục (phân phối chương trình)</h3>
+      <p>Các file <b>“Phụ lục III”</b> của từng môn bạn dạy (Toán, HĐTN, Công nghệ), dạng <b>.docx</b>. Chọn <b>cả 3 file cùng lúc</b> (giữ phím Ctrl). Từ đây trang biết tuần này dạy bài nào, tiết PPCT số mấy.</p>
+      <label class="btn" for="in-ppct">Chọn các file KẾ HOẠCH GIÁO DỤC (.docx)</label>
+      <input id="in-ppct" type="file" accept=".docx" multiple hidden>
+    </div>
+    <div class="need">
+      <h3>③ Thư mục “Giáo án”</h3>
+      <p>Chọn <b>thư mục gốc “Giáo án”</b> (có TOÁN 7, HĐTN 7, CÔNG NGHỆ 6). Chỉ nhận <b>.docx</b>. Tên file cần có <b>“Tuần …”</b>; Toán có <b>“BÀI n”</b>; HĐTN và Công nghệ có thêm <b>“Tiết …”</b>:</p>
       <ul class="ex">
         <li>TOÁN 7 (ĐẠI SỐ)_ BÀI 18_<b>TUẦN 14,15</b>_HKI.docx</li>
         <li>VÂN- HĐTN 7 (<b>Tuần 15; Tiết 43,44,45</b>).docx</li>
@@ -65,30 +58,27 @@
   <h3 class="chk-title">Kiểm tra dữ liệu</h3>
   <ul id="checklist" class="checklist"></ul>
   <button class="btn ghost" id="btn-clear" type="button">Xoá dữ liệu đã nạp (quay về dữ liệu có sẵn)</button>
-  <p class="muted">Lịch báo giảng ở mục 2 được điền sẵn từ thời khóa biểu của cô Vân. Giáo viên khác: tự điền bảng (hoặc nhờ quản trị viên thêm thời khóa biểu của mình vào <code>data/lich.js</code>).</p>
-  <div class="status" id="st-template" hidden></div><div id="st-files" hidden></div>
-
 </section>
 
-<section class="card" id="sec-lich">
-  <h2>2. Lịch báo giảng <small>(sửa trực tiếp trong bảng; mỗi buổi có 3 hàng)</small></h2>
-  <div class="tablewrap"><table id="tbl-lich"></table></div>
-</section>
-
-<section class="card" id="sec-lessons">
-  <h2>3. Giáo án đưa vào file</h2>
-  <p class="muted">Bài kéo dài nhiều tuần: ở tuần đầu chọn “Đầy đủ”; các tuần sau chọn “Đã gửi ở tuần …” để chỉ ghi tiêu đề và dòng nhắc.</p>
-  <div id="lessons"></div>
+<section class="card" id="sec-week">
+  <h2>2. Chọn tuần</h2>
+  <div class="row">
+    <label>Tuần <select id="sel-week"></select></label>
+    <span id="week-range" class="muted"></span>
+    <label>Ngày soạn <input id="in-soan" type="date"></label>
+  </div>
+  <ul id="notes" class="checklist"></ul>
 </section>
 
 <section class="card">
+  <h2>3. Xem trước và xuất file</h2>
   <button class="btn" id="btn-preview" type="button">Xem trước kế hoạch</button>
   <button class="btn primary" id="btn-export" type="button">Xuất file Word</button>
   <span id="st-export" class="status"></span>
 </section>
 
 <section class="card" id="sec-preview" hidden>
-  <h2>Bản xem trước <small>(chỉ để kiểm tra; muốn sửa thì chỉnh ở mục 2, 3 rồi xem trước lại. Sau khi xuất, bạn có thể sửa tiếp trong Word)</small></h2>
+  <h2>Bản xem trước <small>(chỉ để kiểm tra. Sau khi xuất, bạn có thể sửa tiếp trong Word)</small></h2>
   <div id="preview" class="preview"></div>
 </section>
 </main>
@@ -99,6 +89,7 @@
 <script src="vendor/docx-preview.min.js"></script>
 <script src="js/builder.js"></script>
 <script src="js/plan.js"></script>
+<script src="js/auto.js"></script>
 <script src="data/lich.js"></script>
 <script src="data/files.js"></script>
 <script src="js/app.js"></script>

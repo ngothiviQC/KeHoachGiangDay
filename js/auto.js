@@ -1,0 +1,251 @@
+/*
+ * auto.js - tự động lập lịch báo giảng + chọn giáo án của một tuần
+ * từ: thời khóa biểu (.docx) + kế hoạch giáo dục / PPCT các môn (.docx) + danh sách giáo án.
+ * Không đụng DOM; chạy được trong trình duyệt và Node.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./plan.js'));
+  else root.KHAuto = factory(root.KHPlan);
+})(typeof self !== 'undefined' ? self : this, function (P) {
+  'use strict';
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const nfc = P.nfc;
+  const flat = (s) => nfc(s || '').replace(/\s+/g, ' ').trim();
+  const noDia = (s) => nfc(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ').trim();
+
+  // ------------------------------------------------------------ đọc bảng trong .docx
+  /** Trả về [ bảng ] ; bảng = [ hàng ] ; hàng = [ văn bản ô ] (các ô gộp ngang chỉ có 1 ô). */
+  async function readTables(env, buf) {
+    const zip = await env.JSZip.loadAsync(buf);
+    const f = zip.file('word/document.xml');
+    if (!f) throw new Error('Không phải file .docx hợp lệ');
+    const doc = new env.DOMParser().parseFromString(await f.async('string'), 'application/xml');
+    const body = doc.getElementsByTagNameNS(W, 'body')[0];
+    const kids = (el, n) => Array.prototype.filter.call(el.childNodes, (c) => c.nodeType === 1 && c.localName === n && c.namespaceURI === W);
+    const cellText = (tc) => kids(tc, 'p').map((p) => {
+      let s = '';
+      (function walk(n) {
+        for (let c = n.firstChild; c; c = c.nextSibling) {
+          if (c.nodeType !== 1) continue;
+          if (c.localName === 't') s += c.textContent;
+          else if (c.localName === 'tab') s += ' ';
+          else walk(c);
+        }
+      })(p);
+      return s;
+    }).join('\n');
+    const attr = (el, n) => { const a = el && el.getAttributeNS(W, n); return a == null ? '' : a; };
+    return kids(body, 'tbl').map((tbl) => {
+      let above = {};                       // cột lưới -> văn bản ô phía trên (để điền ô gộp dọc)
+      return kids(tbl, 'tr').map((tr) => {
+        const cur = {}; let col = 0;
+        const row = kids(tr, 'tc').map((tc) => {
+          const pr = kids(tc, 'tcPr')[0];
+          const span = parseInt(attr(kids(pr || tc, 'gridSpan')[0], 'val'), 10) || 1;
+          const vm = pr ? kids(pr, 'vMerge')[0] : null;
+          let t = cellText(tc);
+          if (vm && attr(vm, 'val') !== 'restart' && !t.trim() && above[col] != null) t = above[col];
+          cur[col] = t; col += span;
+          return t;
+        });
+        above = cur;
+        return row;
+      });
+    });
+  }
+
+  // ------------------------------------------------------------ thời khóa biểu
+  const DAYS = { hai: 0, ba: 1, tu: 2, nam: 3, sau: 4 };
+  const MON_TKB = { 'toan': 'Toán', 'hdtnhn': 'HĐTNHN', 'c.nghe': 'Công nghệ', 'cong nghe': 'Công nghệ' };
+
+  /**
+   * tables: kết quả readTables của file thời khóa biểu.
+   * gv: { tenNgan, mon:['Toán','HĐTNHN','Công nghệ'], chuNhiem:'7A', them:[{thu,buoi,mon,lop,tiet}] }
+   * Trả về { sang:[5 ngày][{tiet,lop,mon}], chieu:[...] , chuNhiem }
+   */
+  function parseTKB(tables, gv) {
+    const out = { sang: [[], [], [], [], []], chieu: [[], [], [], [], []] };
+    const me = noDia(gv.tenNgan);
+    const allowed = new Set(gv.mon || []);
+    const cn = gv.chuNhiem || '';
+    tables.forEach((tb, ti) => {
+      const buoi = ti === 0 ? 'sang' : (ti === 1 ? 'chieu' : null);
+      if (!buoi || !tb.length) return;
+      const lops = tb[0].map((h) => { const m = flat(h).match(/Lớp\s*(\d+[A-Za-z]?)/i); return m ? m[1] : null; });
+      let day = -1;
+      tb.slice(1).forEach((r) => {
+        const d = DAYS[noDia(r[0])];
+        if (d != null) day = d;
+        if (day < 0) return;
+        const tiet = parseInt(flat(r[1]), 10);
+        if (!tiet) return;
+        lops.forEach((lop, ci) => {
+          if (!lop || ci < 2 || r[ci] == null) return;
+          const txt = flat(r[ci]);
+          if (!txt) return;
+          const m = txt.match(/^(.*?)\s*[–—-]\s*([^–—-]+)$/);
+          const mon = flat(m ? m[1] : txt); const giao = m ? flat(m[2]) : '';
+          if (/^Chào cờ$/i.test(mon)) { if (lop === cn) out[buoi][day].push({ tiet, lop, mon: 'Chào cờ' }); return; }
+          if (/^SHCN$/i.test(mon)) { if (lop === cn) out[buoi][day].push({ tiet, lop, mon: 'SHCN' }); return; }
+          const nm = MON_TKB[noDia(mon)];
+          if (nm && allowed.has(nm) && noDia(giao) === me) out[buoi][day].push({ tiet, lop, mon: nm === 'Công nghệ' ? 'Công nghệ' : nm });
+        });
+      });
+    });
+    (gv.them || []).forEach((x) => out[x.buoi || 'chieu'][x.thu].push({ tiet: x.tiet || '', lop: x.lop || cn, mon: x.mon }));
+    ['sang', 'chieu'].forEach((b) => out[b].forEach((list) => list.sort((a, c) => (+a.tiet || 99) - (+c.tiet || 99))));
+    return out;
+  }
+
+  // ------------------------------------------------------------ kế hoạch giáo dục (PPCT)
+  const nums = (s) => (String(s || '').match(/\d+/g) || []).map(Number);
+
+  /** Phân loại và đọc mọi bảng PPCT trong 1 file. Trả về { toan:[], hdtn:[], cn:[] } */
+  function parsePPCT(tables) {
+    const res = { toan: [], hdtn: [], cn: [] };
+    tables.forEach((tb) => {
+      const head = tb.slice(0, 3).map((r) => r.join(' | ')).join(' || ');
+      const isToan = /TPPCT/i.test(head);
+      const tm = /Thời điểm/i.test(head);
+      if (!isToan && !tm) return;
+      let hk = 1; let phan = ''; let chuong = '';
+      tb.forEach((r) => {
+        const first = flat(r[0]);
+        if (!/^\d+$/.test(first)) {
+          nfc(r.join('\n')).split(/\n/).map(flat).filter(Boolean).forEach((line) => {
+            const k = line.match(/^HỌC\s*KÌ\s*(II|I)\b/i); if (k) hk = k[1].toUpperCase() === 'II' ? 2 : 1;
+            if (/^(SỐ HỌC\s*-\s*)?ĐẠI SỐ/i.test(line)) phan = 'Đại số';
+            else if (/^HÌNH HỌC/i.test(line)) phan = 'Hình học';
+            if (/^CHƯƠNG/i.test(line)) chuong = line;
+          });
+          return;
+        }
+        if (isToan) {
+          const tiets = nums(r[3]); const weeks = nums(r[4]);
+          res.toan.push({ hk, phan, chuong, bai: flat(r[1]), soTiet: parseInt(flat(r[2]), 10) || tiets.length, tiets, weeks });
+        } else {
+          const tt = flat(r[3]);
+          const wk = tt.match(/Tuần\s*(\d+)/i); if (!wk) return;
+          const ti = tt.match(/Tiết\s*(\d+)/i);
+          const e = { bai: flat(r[1]), tuan: +wk[1], ppct: ti ? +ti[1] : +first };
+          (ti ? res.hdtn : res.cn).push(e);
+        }
+      });
+    });
+    return res;
+  }
+
+  // ------------------------------------------------------------ giáo án (theo tên file)
+  const baiNums = (name) => {
+    const out = []; const re = /B[ÀA]I\s*(\d+)(?:\s*\+\s*B[ÀA]I\s*(\d+))?/gi; let m;
+    const n = nfc(name);
+    while ((m = re.exec(n))) { out.push(+m[1]); if (m[2]) out.push(+m[2]); }
+    return out;
+  };
+
+  /**
+   * ctx: { tkb (parseTKB), ppct {toan,hdtn,cn}, catalog:[{key,name}], gv, goc }
+   * Trả về { lich, lessons, ghiChu:[...] } dùng được cho KHGD.build()
+   */
+  function plan(week, ctx, opt) {
+    opt = opt || {};
+    const rng = P.weekRange(week, ctx.goc);
+    const notes = [];
+    const gv = ctx.gv;
+    const cat = (ctx.catalog || []).map((c) => ({ key: c.key, name: c.name, info: P.parseName(c.name) }));
+    const hk = week <= 18 ? 1 : 2;
+    const toanDS = (ctx.ppct.toan || []).filter((e) => e.hk === hk && e.phan === 'Đại số');
+    const toanByTiet = new Map(); toanDS.forEach((e) => e.tiets.forEach((t) => { if (!toanByTiet.has(t)) toanByTiet.set(t, e); }));
+    const maxToan = toanDS.reduce((m, e) => Math.max(m, ...e.tiets, 0), 0);
+    const hdtnW = (ctx.ppct.hdtn || []).filter((e) => e.tuan === week).sort((a, b) => a.ppct - b.ppct);
+    const cnW = (ctx.ppct.cn || []).filter((e) => e.tuan === week).sort((a, b) => a.ppct - b.ppct);
+    const dd = gv.dungCu == null ? 'Tivi' : gv.dungCu;
+
+    // đếm số tiết Toán mỗi lớp trong tuần để tính tiết PPCT
+    const toanStart = {};
+    const pos = { hdtn: 0, cn: 0 }; const toanPos = {};
+    const anchor = gv.tienDo && gv.tienDo['Toán'];
+    const slotsPerWeek = {};
+    ['sang', 'chieu'].forEach((b) => ctx.tkb[b].forEach((list) => list.forEach((s) => { if (s.mon === 'Toán') slotsPerWeek[s.lop] = (slotsPerWeek[s.lop] || 0) + 1; })));
+    const byWeekTiets = []; // dự phòng khi không có mốc tiến độ
+    toanDS.forEach((e) => { if (e.weeks.indexOf(week) >= 0) e.tiets.forEach((t) => { if (byWeekTiets.indexOf(t) < 0) byWeekTiets.push(t); }); });
+    byWeekTiets.sort((a, b) => a - b);
+
+    const days = rng.days.map((d, i) => {
+      const mk = (buoi) => ctx.tkb[buoi][i].map((s) => {
+        const row = { mon: s.mon === 'Công nghệ' ? 'Công nghệ' : s.mon, tiet: String(s.tiet), lop: s.lop, bai: '', ppct: '', dd: '', gc: '' };
+        if (s.mon === 'Chào cờ') return row;
+        if (s.mon === 'SHCN') { row.bai = 'Sinh hoạt chủ nhiệm tuần ' + week; return row; }
+        if (s.mon === 'SH Đội') return row;
+        row.dd = dd; row.__src = s; return row;
+      });
+      return { thu: d.thu, ngay: d.ngay, sang: mk('sang'), chieu: mk('chieu') };
+    });
+    const rows = [];
+    days.forEach((d) => ['sang', 'chieu'].forEach((b) => d[b].forEach((r) => rows.push(r))));
+
+    // --- Toán: đánh số tiết PPCT theo từng lớp
+    const toanKeyByTiet = [];
+    rows.filter((r) => r.mon === 'Toán').forEach((r) => {
+      const k = (toanPos[r.lop] = (toanPos[r.lop] == null ? 0 : toanPos[r.lop] + 1));
+      let tiet;
+      if (anchor && week >= anchor.tuan) tiet = anchor.tiet + (week - anchor.tuan) * (slotsPerWeek[r.lop] || 0) + k;
+      else tiet = byWeekTiets[k];
+      const e = tiet != null ? toanByTiet.get(tiet) : null;
+      if (e && tiet <= maxToan) {
+        r.ppct = String(tiet);
+        r.bai = e.bai.replace(/^Bài\s*\d+\s*[.:]\s*/i, '').trim();
+        r.__e = e;
+      } else if (tiet != null && tiet > maxToan) notes.push('Toán ' + r.lop + ': hết tiết Đại số trong kế hoạch (tiết ' + tiet + '), hãy bổ sung bằng tay.');
+    });
+    // --- HĐTN
+    rows.filter((r) => r.mon === 'HĐTNHN').forEach((r) => {
+      const e = hdtnW[pos.hdtn++];
+      if (e) { r.ppct = String(e.ppct); r.bai = e.bai.replace(/\s*\.\s*$/, ''); } else notes.push('HĐTNHN ' + r.lop + ': kế hoạch giáo dục không có tiết nào ở tuần ' + week + '.');
+    });
+    // --- Công nghệ
+    rows.filter((r) => r.mon === 'Công nghệ').forEach((r) => {
+      const e = cnW[pos.cn++];
+      if (e) { r.ppct = String(e.ppct); r.bai = e.bai.replace(/^Bài\s*\d+\s*\.\s*(?=Dự án)/i, '').replace(/\s*\(Tiết 1\)\s*$/i, '').trim(); } else notes.push('Công nghệ ' + r.lop + ': kế hoạch giáo dục không có tiết nào ở tuần ' + week + '.');
+    });
+
+    // --- chọn giáo án
+    const lessons = []; const seen = new Map();
+    const addLesson = (c, mon, extra) => {
+      if (seen.has(c.key)) return seen.get(c.key);
+      const start = c.info.weeks.length ? Math.min.apply(null, c.info.weeks) : week;
+      const l = Object.assign({ mon, key: c.key, name: c.info.name, startWeek: start, mode: start < week ? 'sent' : 'full', sentWeek: start < week ? start : null, chuong: '', monLine: '', timeLine: '' }, extra || {});
+      lessons.push(l); seen.set(c.key, l); return l;
+    };
+    const toanFiles = cat.filter((c) => c.info.mon === 'Toán' && c.info.phan !== 'Hình học');
+    rows.forEach((r) => {
+      if (r.mon !== 'Toán' || !r.__e) return;
+      const e = r.__e; const n = (e.bai.match(/Bài\s*(\d+)/i) || [])[1];
+      let f = n ? toanFiles.find((c) => baiNums(c.name).indexOf(+n) >= 0) : null;
+      if (!f && /HĐTHTN|HĐTN/i.test(e.bai)) f = cat.find((c) => c.info.mon === 'Toán' && c.info.weeks.indexOf(week) >= 0 && /HĐTHTN/i.test(c.name));
+      if (!f) f = toanFiles.find((c) => c.info.weeks.indexOf(week) >= 0 && baiNums(c.name).length === 0 && /LTC|LUYỆN TẬP|BTC|BT CHƯƠNG|ÔN TẬP|KT/i.test(c.name));
+      if (!f) { notes.push('Chưa thấy giáo án cho “' + e.bai + '” (tiết ' + r.ppct + ').'); return; }
+      r.key = f.key;
+      const l = addLesson(f, 'Toán');
+      if (!l.chuongPpct) l.chuongPpct = e.chuong || '';
+      if (!l.timeLine) { l.timeLine = 'Thời gian thực hiện: ' + (e.soTiet || e.tiets.length) + ' tiết (Tuần ' + l.startWeek + ': Tiết ' + e.tiets.join(', ') + ')'; }
+    });
+    [['HĐTNHN', 'HĐTN'], ['Công nghệ', 'Công nghệ']].forEach(([rm, mon]) => {
+      const rs = rows.filter((r) => r.mon === rm && r.ppct);
+      if (!rs.length) return;
+      const cands = cat.filter((c) => c.info.mon === mon && c.info.weeks.indexOf(week) >= 0);
+      if (!cands.length) { notes.push('Chưa thấy giáo án ' + mon + ' ghi “Tuần ' + week + '” trong tên file.'); return; }
+      // ưu tiên file có ghi đúng tiết PPCT
+      rs.forEach((r) => {
+        const f = cands.find((c) => c.info.tiets.indexOf(+r.ppct) >= 0) || cands[0];
+        r.key = f.key; addLesson(f, mon);
+      });
+    });
+    rows.forEach((r) => { delete r.__src; delete r.__e; });
+
+    const lich = { tuan: week, tu: rng.tu, den: rng.den, ngaySoan: opt.ngaySoan || '', giaoVien: gv.ten, to: gv.to || '', days };
+    return { lich, lessons, notes: Array.from(new Set(notes)) };
+  }
+
+  return { readTables, parseTKB, parsePPCT, plan, noDia };
+});
