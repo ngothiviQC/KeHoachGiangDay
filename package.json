@@ -1,0 +1,26 @@
+{
+  "name": "ke-hoach-giang-day",
+  "version": "1.0.0",
+  "description": "Xuất kế hoạch giảng dạy theo tuần (.docx)",
+  "scripts": {
+    "test": "node tests/build-week.js 15 \"../Giáo án\" \"../Format kế hoạch giảng dạy.docx\" /tmp/khgh15.docx"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ngothiviQC/KeHoachGiangDay.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/ngothiviQC/KeHoachGiangDay/issues"
+  },
+  "homepage": "https://github.com/ngothiviQC/KeHoachGiangDay#readme",
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.9",
+    "jsdom": "^31.0.1",
+    "@xmldom/xmldom": "^0.9.12",
+    "jszip": "^3.10.2"
+  },
+  "private": true
+}

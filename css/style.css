@@ -1,0 +1,34 @@
+:root{--bg:#f4f6f8;--card:#fff;--line:#d5dbe1;--ink:#1d2733;--mute:#6b7785;--accent:#1f6feb;--ok:#1a7f37;--err:#c62828}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{padding:20px 24px 4px}header h1{margin:0;font-size:24px}header p{margin:4px 0 0;color:var(--mute)}
+main{max-width:1280px;margin:0 auto;padding:12px 24px 24px}
+footer{text-align:center;color:var(--mute);padding:16px;font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
+.card h2{margin:0 0 10px;font-size:17px}.card h2 small{font-weight:400;color:var(--mute);font-size:13px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:800px){.grid2{grid-template-columns:1fr}}
+.row{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
+label{display:inline-flex;gap:6px;align-items:center}
+input[type=text],input[type=date],select,textarea{font:inherit;border:1px solid var(--line);border-radius:6px;padding:4px 7px;background:#fff;max-width:100%}
+.btn{display:inline-block;background:var(--accent);color:#fff;border:0;border-radius:7px;padding:7px 14px;cursor:pointer;font:inherit}
+.btn.ghost{background:#fff;color:var(--accent);border:1px solid var(--accent)}
+.btn.primary{font-size:16px;padding:10px 22px;background:var(--ok)}
+.btn:disabled{opacity:.5;cursor:default}
+.status{margin-top:6px;color:var(--mute);font-size:14px}.status.ok{color:var(--ok)}.status.err{color:var(--err);white-space:pre-wrap}
+.muted{color:var(--mute);font-size:14px}
+.tablewrap{overflow-x:auto}
+#tbl-lich{border-collapse:collapse;width:100%;min-width:1000px}
+#tbl-lich th,#tbl-lich td{border:1px solid var(--line);padding:2px 3px;vertical-align:middle}
+#tbl-lich th{background:#eaf1fb;font-size:13px}
+#tbl-lich td.day{font-weight:700;text-align:center;background:#f7f9fb;white-space:nowrap}
+#tbl-lich td.sess{text-align:center;background:#f7f9fb;font-size:13px}
+#tbl-lich input,#tbl-lich select{width:100%;border:0;background:transparent;padding:3px 4px}
+#tbl-lich input:focus,#tbl-lich select:focus{background:#fffbe6;outline:1px solid var(--accent)}
+#tbl-lich .c-mon{width:104px}.c-tiet{width:48px}.c-lop{width:52px}.c-ppct{width:62px}.c-dd{width:62px}.c-gc{width:90px}.c-ga{width:210px}
+.lesson{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0;background:#fbfcfd}
+.lesson h3{margin:0 0 6px;font-size:15px}.lesson .tag{font-size:12px;background:#eaf1fb;color:var(--accent);border-radius:10px;padding:1px 8px;margin-left:6px}
+.lesson .fields{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 14px}@media(max-width:800px){.lesson .fields{grid-template-columns:1fr}}
+.lesson .fields label{display:flex;flex-direction:column;align-items:stretch;gap:2px;font-size:13px;color:var(--mute)}
+.lesson .fields input{color:var(--ink);font-size:14px}
+.lesson .mode{display:flex;gap:14px;align-items:center;margin-bottom:6px}
+.lesson .mode input[type=number]{width:60px}

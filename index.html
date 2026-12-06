@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kế hoạch giảng dạy theo tuần</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>Kế hoạch giảng dạy theo tuần</h1>
+  <p>Chọn tuần, kiểm tra lịch báo giảng và giáo án, rồi xuất file Word theo biểu mẫu. Mọi thứ chạy ngay trên máy bạn — file không được gửi đi đâu cả.</p>
+</header>
+<main>
+
+<section class="card" id="sec-files">
+  <h2>1. Tệp nguồn <small>(chỉ cần tải lên một lần, trình duyệt sẽ nhớ)</small></h2>
+  <div class="grid2">
+    <div>
+      <label class="btn" for="in-template">Chọn file biểu mẫu (.docx)</label>
+      <input id="in-template" type="file" accept=".docx" hidden>
+      <div class="status" id="st-template">Chưa có biểu mẫu</div>
+    </div>
+    <div>
+      <label class="btn" for="in-folder">Chọn thư mục giáo án</label>
+      <input id="in-folder" type="file" webkitdirectory multiple hidden>
+      <label class="btn ghost" for="in-files">Thêm file lẻ</label>
+      <input id="in-files" type="file" accept=".docx" multiple hidden>
+      <button class="btn ghost" id="btn-clear" type="button">Xoá giáo án đã lưu</button>
+      <div class="status" id="st-files">Chưa có giáo án</div>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="sec-week">
+  <h2>2. Tuần</h2>
+  <div class="row">
+    <label>Tuần <select id="sel-week"></select></label>
+    <span id="week-range" class="muted"></span>
+    <label>Ngày soạn <input id="in-soan" type="date"></label>
+    <label>Giáo viên <input id="in-gv" type="text"></label>
+    <label>Tổ chuyên môn <input id="in-to" type="text"></label>
+    <button class="btn ghost" id="btn-reset" type="button">Gợi ý lại tuần này</button>
+  </div>
+</section>
+
+<section class="card" id="sec-lich">
+  <h2>3. Lịch báo giảng <small>(sửa trực tiếp trong bảng; mỗi buổi có 3 hàng)</small></h2>
+  <div class="tablewrap"><table id="tbl-lich"></table></div>
+</section>
+
+<section class="card" id="sec-lessons">
+  <h2>4. Giáo án đưa vào file</h2>
+  <p class="muted">Bài kéo dài nhiều tuần: ở tuần đầu chọn “Đầy đủ”; các tuần sau chọn “Đã gửi ở tuần …” để chỉ ghi tiêu đề và dòng nhắc.</p>
+  <div id="lessons"></div>
+</section>
+
+<section class="card">
+  <button class="btn primary" id="btn-export" type="button">Xuất file Word</button>
+  <span id="st-export" class="status"></span>
+</section>
+</main>
+<footer>Dữ liệu và file nằm trong trình duyệt của bạn (IndexedDB/localStorage). Xoá dữ liệu trình duyệt sẽ phải tải lại.</footer>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="js/builder.js"></script>
+<script src="js/plan.js"></script>
+<script src="data/lich.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
