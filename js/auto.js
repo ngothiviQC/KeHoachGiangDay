@@ -145,9 +145,10 @@
         } else {
           const tt = flat(r[3]);
           const wk = tt.match(/Tuần\s*(\d+)/i); if (!wk) return;
-          const ti = tt.match(/Tiết\s*(\d+)/i);
-          const e = { bai: flat(r[1]), tuan: +wk[1], ppct: ti ? +ti[1] : +first };
-          (ti ? res.hdtn : res.cn).push(e);
+          const ti = tt.match(/Tiết\s*(\d+(?:\s*(?:,|;|và|&)\s*\d+)*)/i);
+          if (ti) { // ô có thể ghi nhiều tiết: “Tiết 53, 54”
+            ti[1].split(/\D+/).filter(Boolean).forEach((n) => res.hdtn.push({ bai: flat(r[1]), tuan: +wk[1], ppct: +n }));
+          } else res.cn.push({ bai: flat(r[1]), tuan: +wk[1], ppct: +first });
         }
       });
     });
