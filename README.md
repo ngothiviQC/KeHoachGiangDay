@@ -3,25 +3,23 @@
 Trang web tĩnh (không cần máy chủ) giúp xuất **kế hoạch giảng dạy theo tuần** (.docx): bảng *Lịch báo giảng* + các *giáo án* của tuần, theo đúng biểu mẫu `Format kế hoạch giảng dạy.docx`.
 
 ## Cách dùng
-1. Đăng nhập bằng **họ tên** và **tên trường** (phải có trong `data/lich.js` → `giaoVienDuocPhep`).
-2. Mục **1 – Dữ liệu** (đã có dữ liệu mẫu của cô Vân; muốn dùng dữ liệu riêng thì nạp):
-   - **Chọn file THỜI KHÓA BIỂU (.docx)** – bảng sáng rồi bảng chiều, ô dạng “Môn – Giáo viên”.
-   - **Chọn các file KẾ HOẠCH GIÁO DỤC (.docx)** – “Phụ lục III” của Toán, HĐTN, Công nghệ (chọn cả 3 file cùng lúc).
-   - **Chọn THƯ MỤC GIÁO ÁN** (hoặc **Thêm 1 vài file giáo án lẻ**) – chỉ nhận .docx; tên file có “Tuần …”, Toán có “BÀI n”, HĐTN/Công nghệ có “Tiết …”.
-   - Danh sách **Kiểm tra dữ liệu** báo thiếu gì.
-3. Mục **2**: chọn tuần và ngày soạn. Trang tự lập lịch báo giảng (tiết, lớp, bài, tiết PPCT) và chọn giáo án; bài kéo dài nhiều tuần tự ghi “[Đã gửi ở tuần …]”.
-4. Mục **3**: **Xem trước kế hoạch**, rồi **Xuất file Word** (sửa tiếp trong Word nếu cần).
+1. **Tải dữ liệu lên** (mỗi nút chọn được cả thư mục, hoặc "chọn file"):
+   - **Thời khóa biểu** – file Word có bảng sáng và bảng chiều, mỗi ô dạng “Môn – Giáo viên”.
+   - **Kế hoạch giảng dạy** – các file “Phụ lục III” (Toán, HĐTN, Công nghệ). Trang tự nhận môn theo nội dung bảng.
+   - **Giáo án** – thư mục “Giáo án” (chỉ .docx). Tên file cần có “Tuần …”; Toán có “BÀI n”; HĐTN, Công nghệ có thêm “Tiết …”.
+2. **Tên giáo viên** – điền đúng như ghi trong thời khóa biểu (có gợi ý); gõ cả họ tên cũng được, trang so khớp theo tên cuối. Chọn **tuần** và ngày soạn.
+3. **Xem trước kế hoạch** rồi **Xuất file Word**. Nếu thiếu dữ liệu, trang cảnh báo và chặn xuất (thiếu nặng) hoặc hỏi lại (thiếu nhẹ).
 
-Cách lập tự động: `js/auto.js` lọc tiết của giáo viên trong thời khóa biểu (theo tên ngắn + môn trong `data/lich.js`), đánh số tiết PPCT theo kế hoạch giáo dục (Toán dùng mốc `tienDo` trong `data/lich.js`; HĐTN/Công nghệ tra theo tuần), rồi ghép giáo án theo số bài / tuần / tiết trong tên file. Điều gì không tự xác định được sẽ hiện dòng cảnh báo ở mục 2.
+Nút “Dùng dữ liệu mẫu (cô Vân)” nạp sẵn dữ liệu có trong repo để thử nhanh.
 
-> **Lưu ý về đăng nhập:** đây chỉ là bước xác nhận cho đúng người dùng, **không phải bảo mật**. Repo công khai nên ai cũng tải được các file trong `data/`.
+Cách lập tự động (`js/auto.js`): lọc tiết của giáo viên trong thời khóa biểu; lớp chủ nhiệm lấy từ ô SHCN và HĐTNHN; số tiết PPCT lấy từ kế hoạch giảng dạy (Toán: Hình học theo tuần ghi trong kế hoạch, các tiết còn lại dạy tiếp Đại số); giáo án ghép theo số bài / tuần / tiết trong tên file; bài kéo dài nhiều tuần tự ghi “[Đã gửi ở tuần …]”. Điều không tự xác định được hiện thành cảnh báo. Phần chỉnh tay lịch và giáo án đang ẩn (mở bằng `?nangcao=1`).
 
 ## Cấu trúc
 - `index.html`, `css/style.css`, `js/app.js` — giao diện.
 - `js/builder.js` — ghép file .docx (xử lý OOXML, chép ảnh/biểu đồ, chuẩn hoá cỡ chữ, giãn dòng, bề rộng bảng theo biểu mẫu).
 - `js/plan.js` — logic tuần: ngày tháng, đọc tên file giáo án, gợi ý lịch.
 - `js/auto.js` — đọc thời khóa biểu + kế hoạch giáo dục, lập lịch báo giảng và chọn giáo án của tuần.
-- `data/lich.js` — danh sách giáo viên được vào và cấu hình từng người (tên ngắn, môn, lớp chủ nhiệm, mốc tiến độ Toán…).
+- `data/lich.js` — ngày bắt đầu tuần 1 và tên chương Toán dùng chung.
 - `data/mac-dinh/` — thời khóa biểu và kế hoạch giáo dục mặc định.
 - `data/files.js`, `data/giaoan/`, `data/template.docx` — giáo án và biểu mẫu có sẵn.
 - `vendor/docx-preview.min.js` — xem trước file Word (Apache-2.0).
@@ -31,6 +29,7 @@ Cách lập tự động: `js/auto.js` lọc tiết của giáo viên trong th�
 ```
 npm install
 node tests/auto-test.js        # so với lịch tuần 14, 15 đã soạn tay
+node tests/all-weeks.js        # dựng thử file của cả 35 tuần
 node tests/ui-smoke.js 15 ra.docx
 ```
 

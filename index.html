@@ -4,68 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kế hoạch giảng dạy theo tuần</title>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=20261207b">
 </head>
 <body>
 
-<section id="login" class="login">
-  <form id="login-form" class="card loginbox" autocomplete="off">
-    <h1>Kế hoạch giảng dạy</h1>
-    <p class="muted">Nhập họ tên và tên trường để vào.</p>
-    <label>Họ và tên giáo viên<input id="lg-ten" type="text" placeholder="Ví dụ: Ngô Thị Vân" required></label>
-    <label>Trường<input id="lg-truong" type="text" placeholder="Ví dụ: THCS Lơ Ku" required></label>
-    <button class="btn" type="submit">Vào</button>
-    <div id="lg-msg" class="status"></div>
-  </form>
-</section>
-
-<div id="app" hidden>
+<div id="app">
 <header>
   <h1>Kế hoạch giảng dạy theo tuần</h1>
-  <p>Nạp dữ liệu → chọn tuần → xem trước → xuất file Word. <span class="muted">Đang đăng nhập: <b id="who"></b> <button class="link" id="btn-logout" type="button">đăng xuất</button></span></p>
+  <p>Tải lên dữ liệu → điền tên giáo viên → xem trước → xuất file Word.</p>
 </header>
 <main>
 
 <section class="card" id="sec-data">
-  <h2>1. Dữ liệu <small>(trang đã có sẵn dữ liệu mẫu; nạp file của bạn để thay thế — trình duyệt sẽ nhớ)</small></h2>
-  <div class="needs">
-    <div class="need">
-      <h3>① Thời khóa biểu</h3>
-      <p>1 file Word <b>.docx</b> có 2 bảng: <b>buổi sáng</b> rồi <b>buổi chiều</b>, mỗi ô ghi <i>“Môn – Giáo viên”</i>. Trang tự lọc các tiết của bạn theo tên.</p>
-      <label class="btn" for="in-tkb">Chọn file THỜI KHÓA BIỂU (.docx)</label>
-      <input id="in-tkb" type="file" accept=".docx" hidden>
-    </div>
-    <div class="need">
-      <h3>② Kế hoạch giáo dục (phân phối chương trình)</h3>
-      <p>Các file <b>“Phụ lục III”</b> của từng môn bạn dạy (Toán, HĐTN, Công nghệ), dạng <b>.docx</b>. Chọn <b>cả 3 file cùng lúc</b> (giữ phím Ctrl). Từ đây trang biết tuần này dạy bài nào, tiết PPCT số mấy.</p>
-      <label class="btn" for="in-ppct">Chọn các file KẾ HOẠCH GIÁO DỤC (.docx)</label>
-      <input id="in-ppct" type="file" accept=".docx" multiple hidden>
-    </div>
-    <div class="need">
-      <h3>③ Thư mục “Giáo án”</h3>
-      <p>Chọn <b>thư mục gốc “Giáo án”</b> (có TOÁN 7, HĐTN 7, CÔNG NGHỆ 6). Chỉ nhận <b>.docx</b>. Tên file cần có <b>“Tuần …”</b>; Toán có <b>“BÀI n”</b>; HĐTN và Công nghệ có thêm <b>“Tiết …”</b>:</p>
-      <ul class="ex">
-        <li>TOÁN 7 (ĐẠI SỐ)_ BÀI 18_<b>TUẦN 14,15</b>_HKI.docx</li>
-        <li>VÂN- HĐTN 7 (<b>Tuần 15; Tiết 43,44,45</b>).docx</li>
-        <li>HƯƠNG - CÔNG NGHỆ 6 (<b>Tuần 15; Tiết 15</b>).docx</li>
-      </ul>
-      <label class="btn" for="in-folder">Chọn THƯ MỤC GIÁO ÁN</label>
-      <input id="in-folder" type="file" webkitdirectory multiple hidden>
-      <label class="btn ghost" for="in-files">Thêm 1 vài file giáo án lẻ</label>
-      <input id="in-files" type="file" accept=".docx" multiple hidden>
-    </div>
+  <h2>1. Tải dữ liệu lên</h2>
+  <div class="upl">
+    <div class="uplrow"><label class="btn" for="in-tkb-f">Thời khóa biểu</label><input id="in-tkb-f" type="file" webkitdirectory multiple hidden><label class="btn ghost" for="in-tkb">chọn file</label><input id="in-tkb" type="file" accept=".docx" hidden><span id="st-tkb" class="st"></span><span class="hint">Chọn thư mục (hoặc file) chứa thời khóa biểu: file Word có bảng sáng, bảng chiều, mỗi ô dạng “Môn – Giáo viên”.</span></div>
+    <div class="uplrow"><label class="btn" for="in-ppct-f">Kế hoạch giảng dạy</label><input id="in-ppct-f" type="file" webkitdirectory multiple hidden><label class="btn ghost" for="in-ppct">chọn file</label><input id="in-ppct" type="file" accept=".docx" multiple hidden><span id="st-ppct" class="st"></span><span class="hint">Chọn thư mục (hoặc nhiều file) “Phụ lục III” của các môn bạn dạy. Trang tự nhận môn Toán, HĐTN, Công nghệ theo nội dung file.</span></div>
+    <div class="uplrow"><label class="btn" for="in-folder">Giáo án</label><input id="in-folder" type="file" webkitdirectory multiple hidden><label class="btn ghost" for="in-files">chọn file</label><input id="in-files" type="file" accept=".docx" multiple hidden><span id="st-ga" class="st"></span><span class="hint">Chọn thư mục “Giáo án” (chỉ .docx, có thể gồm nhiều thư mục con). Tên file cần có “Tuần …”; Toán có “BÀI n”; HĐTN, Công nghệ có thêm “Tiết …”.</span></div>
   </div>
-  <h3 class="chk-title">Kiểm tra dữ liệu</h3>
   <ul id="checklist" class="checklist"></ul>
-  <button class="btn ghost" id="btn-clear" type="button">Xoá dữ liệu đã nạp (quay về dữ liệu có sẵn)</button>
+  <button class="btn ghost" id="btn-clear" type="button">Xoá dữ liệu đã tải</button>
+  <button class="btn ghost" id="btn-sample" type="button">Dùng dữ liệu mẫu (cô Vân)</button>
 </section>
 
 <section class="card" id="sec-week">
-  <h2>2. Chọn tuần</h2>
-  <div class="row">
-    <label>Tuần <select id="sel-week"></select></label>
-    <span id="week-range" class="muted"></span>
-    <label>Ngày soạn <input id="in-soan" type="date"></label>
+  <h2>2. Giáo viên và tuần</h2>
+  <div class="form">
+    <label for="in-ten">Tên giáo viên</label>
+    <input id="in-ten" type="text" list="dl-ten" placeholder="Đúng như ghi trong thời khóa biểu, ví dụ: Vân" autocomplete="off">
+    <datalist id="dl-ten"></datalist>
+    <label for="sel-week">Tuần</label>
+    <div class="inl"><select id="sel-week"></select><span id="week-range" class="muted"></span></div>
+    <label for="in-soan">Ngày soạn</label>
+    <input id="in-soan" type="date">
   </div>
   <ul id="notes" class="checklist"></ul>
 </section>
@@ -94,16 +65,16 @@
   <div id="preview" class="preview"></div>
 </section>
 </main>
-<footer>Dữ liệu giáo án có sẵn trong trang. File xuất ra được tạo ngay trên máy bạn.</footer>
+<footer>File xuất ra được tạo ngay trên máy bạn; dữ liệu bạn tải lên không gửi đi đâu.</footer>
 </div>
 
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/docx-preview.min.js"></script>
-<script src="js/builder.js"></script>
-<script src="js/plan.js"></script>
-<script src="js/auto.js"></script>
-<script src="data/lich.js"></script>
-<script src="data/files.js"></script>
-<script src="js/app.js"></script>
+<script src="js/builder.js?v=20261207b"></script>
+<script src="js/plan.js?v=20261207b"></script>
+<script src="js/auto.js?v=20261207b"></script>
+<script src="data/lich.js?v=20261207b"></script>
+<script src="data/files.js?v=20261207b"></script>
+<script src="js/app.js?v=20261207b"></script>
 </body>
 </html>

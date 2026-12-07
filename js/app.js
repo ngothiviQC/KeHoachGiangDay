@@ -38,13 +38,14 @@
   };
 
   // ---------------------------------------------------------- trạng thái
-  let user = null;             // giáo viên đang đăng nhập (mục trong DATA.giaoVienDuocPhep)
+  let user = null;             // {ten, to}: tên giáo viên nhập trên trang
+  let tkbTables = null; let ppct = { toan: [], hdtn: [], cn: [] };
   let week = 1;
   let catalog = [];            // [{key, name, info}] giáo án
   let ctx = null;              // {tkb, ppct, nTkbSlots}
   let ownCount = 0; let lastSkipped = 0;
-  let src = { tkb: '', ppct: [] };
-  let dataSig = '';
+  let src = { tkb: '', ppct: {} };
+  let dataSig = ''; let loadNote = '';
 
   const nfc = P.nfc;
   const say = (el, msg, cls) => { el.textContent = msg; el.className = 'status' + (cls ? ' ' + cls : ''); };
@@ -54,7 +55,8 @@
   const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
   // ---------------------------------------------------------- dữ liệu nguồn
-  const bundled = (window.KH_FILES || []).map(nfc);
+  // Không có dữ liệu ngầm định: giáo viên tự nạp. Nút "Dùng dữ liệu mẫu" chỉ để thử (dữ liệu của cô Vân có sẵn trong trang).
+  const useSample = () => localStorage.getItem('kh.sample') === '1';
   const bufCache = new Map();
   async function fetchBuf(url) {
     if (bufCache.has(url)) return bufCache.get(url);
@@ -67,52 +69,82 @@
     return rec ? rec.buf : fetchBuf('data/giaoan/' + encodeURIComponent(key));
   }
   const getTemplate = () => fetchBuf('data/template.docx');
-  const DEFAULT_PPCT = ['ke-hoach-toan-7.docx', 'ke-hoach-hdtn-7.docx', 'ke-hoach-cong-nghe-6.docx'];
+  const SAMPLE_PPCT = { toan: 'ke-hoach-toan-7.docx', hdtn: 'ke-hoach-hdtn-7.docx', cn: 'ke-hoach-cong-nghe-6.docx' };
+  const SUBJ = [['toan', 'Toán', 'Toán', 'Toán'], ['hdtn', 'HĐTN', 'HĐTNHN', 'HĐTN'], ['cn', 'Công nghệ', 'Công nghệ', 'Công nghệ']]; // [khóa, tên, môn trong TKB, môn giáo án]
 
-  async function loadCtx() {
+  /** Đọc các file đã nạp (không phụ thuộc tên giáo viên). */
+  async function loadData() {
     const keys = await idb.keys();
     const own = keys.filter((k) => String(k).startsWith('f:')).map((k) => k.slice(2));
     ownCount = own.length;
+    const bundled = useSample() ? (window.KH_FILES || []).map(nfc) : [];
     const names = Array.from(new Set(bundled.concat(own))).sort((x, y) => x.localeCompare(y, 'vi'));
     catalog = names.map((n) => ({ key: n, name: n, info: P.parseName(n) }));
     // thời khóa biểu
     const tk = await idb.get('tkb');
-    src.tkb = tk ? tk.name : '';
-    const tkBuf = tk ? tk.buf : await fetchBuf('data/mac-dinh/thoi-khoa-bieu.docx');
-    const tkb = A.parseTKB(await A.readTables(env, tkBuf), user);
-    let nSlots = 0; ['sang', 'chieu'].forEach((b) => tkb[b].forEach((l) => l.forEach((s) => { if (s.mon !== 'Chào cờ' && s.mon !== 'SHCN' && s.mon !== 'SH Đội') nSlots++; })));
-    // kế hoạch giáo dục
-    const pk = keys.filter((k) => String(k).startsWith('p:'));
-    const ppct = { toan: [], hdtn: [], cn: [] }; src.ppct = [];
-    const bufs = [];
-    if (pk.length) for (const k of pk) { const r = await idb.get(k); bufs.push([r.name, r.buf]); }
-    else for (const f of DEFAULT_PPCT) bufs.push([f, await fetchBuf('data/mac-dinh/' + f)]);
-    for (const [name, buf] of bufs) {
-      let r; try { r = A.parsePPCT(await A.readTables(env, buf)); } catch (e) { r = { toan: [], hdtn: [], cn: [] }; }
-      src.ppct.push({ name, toan: r.toan.length, hdtn: r.hdtn.length, cn: r.cn.length });
-      Object.keys(ppct).forEach((m) => { ppct[m] = ppct[m].concat(r[m]); });
+    let tkBuf = tk ? tk.buf : null; src.tkb = tk ? tk.name : '';
+    if (!tkBuf && useSample()) { tkBuf = await fetchBuf('data/mac-dinh/thoi-khoa-bieu.docx'); src.tkb = 'thời khóa biểu mẫu'; }
+    tkbTables = tkBuf ? await A.readTables(env, tkBuf) : null;
+    // kế hoạch giảng dạy (các file Phụ lục III, mỗi file nhận loại theo nội dung bảng)
+    ppct = { toan: [], hdtn: [], cn: [] }; src.ppct = {};
+    const recs = [];
+    for (const k of keys) if (String(k).startsWith('p:')) recs.push(await idb.get(k));
+    if (!recs.length && useSample()) for (const k of Object.keys(SAMPLE_PPCT)) recs.push({ name: SAMPLE_PPCT[k] + ' (mẫu)', buf: await fetchBuf('data/mac-dinh/' + SAMPLE_PPCT[k]) });
+    for (const rec of recs) {
+      let r = { toan: [], hdtn: [], cn: [] };
+      try { r = A.parsePPCT(await A.readTables(env, rec.buf)); } catch (e) { /* file không đọc được */ }
+      Object.keys(ppct).forEach((k) => {
+        if (!r[k].length) return;
+        ppct[k] = ppct[k].concat(r[k]);
+        const s = src.ppct[k] || (src.ppct[k] = { name: '', n: 0 });
+        s.name += (s.name ? ', ' : '') + rec.name; s.n += r[k].length;
+      });
     }
-    ctx = { tkb, ppct, nSlots };
-    dataSig = [src.tkb, src.ppct.map((x) => x.name).join(','), catalog.length, ownCount].join('|');
+    dataSig = [src.tkb, Object.keys(src.ppct).map((k) => k + src.ppct[k].name).join(','), catalog.length, ownCount].join('|');
+  }
+  /** Lọc thời khóa biểu theo tên giáo viên đang nhập. */
+  function applyTeacher() {
+    const ten = ($('in-ten').value || '').trim();
+    user = { ten, to: '' };
+    let tkb = null; let nSlots = 0;
+    if (tkbTables && ten) {
+      tkb = A.parseTKB(tkbTables, ten.split(/\s+/).pop());
+      ['sang', 'chieu'].forEach((b) => tkb[b].forEach((l) => l.forEach((s) => { if (SUBJ.some((x) => x[2] === s.mon)) nSlots++; })));
+    }
+    const names = tkbTables ? A.listTeachers(tkbTables) : [];
+    $('dl-ten').innerHTML = names.map((n) => '<option value="' + esc(n) + '"></option>').join('');
+    ctx = { tkb, ppct, nSlots, names };
+  }
+  async function reload() {
+    try { await loadData(); applyTeacher(); } catch (e) { console.error(e); alert('Không đọc được dữ liệu: ' + e.message); }
+    renderChecklist(); showWeek();
   }
 
+  /** Các môn giáo viên dạy theo thời khóa biểu (có tiết trong tuần mẫu). */
+  function subjectsTaught() {
+    const set = new Set();
+    if (ctx && ctx.tkb) ['sang', 'chieu'].forEach((b) => ctx.tkb[b].forEach((l) => l.forEach((s) => set.add(s.mon))));
+    return SUBJ.filter((x) => set.has(x[2]));
+  }
   function renderChecklist() {
-    const ul = $('checklist'); if (!ul) return;
-    const items = [];
-    const add = (cls, text) => items.push('<li class="' + cls + '">' + text + '</li>');
-    if (ctx) {
-      add(ctx.nSlots ? '' : 'bad', 'Thời khóa biểu: ' + (src.tkb ? '<i>' + esc(src.tkb) + '</i>' : 'file có sẵn') + ' — ' + (ctx.nSlots ? 'tìm thấy ' + ctx.nSlots + ' tiết dạy của “' + esc(user.tenNgan) + '” mỗi tuần' : 'KHÔNG thấy tên “' + esc(user.tenNgan) + '” (hoặc môn của bạn) trong thời khóa biểu'));
-      const n = (m) => src.ppct.reduce((t, x) => t + x[m], 0);
-      [['Toán', 'toan'], ['HĐTN', 'hdtn'], ['Công nghệ', 'cn']].forEach(([lab, m]) => add(n(m) ? '' : 'bad', 'Kế hoạch giáo dục ' + lab + ': ' + (n(m) ? n(m) + ' dòng' : 'chưa có')));
-      if (src.ppct.some((x) => !x.toan && !x.hdtn && !x.cn)) add('warn', 'Có file kế hoạch giáo dục không đọc được bảng: ' + src.ppct.filter((x) => !x.toan && !x.hdtn && !x.cn).map((x) => '<i>' + esc(x.name) + '</i>').join(', '));
-    }
+    const set = (id, ok, text) => { const el = $(id); el.textContent = text; el.className = 'st ' + (ok === true ? 'ok' : ok === false ? 'bad' : ''); };
+    set('st-tkb', tkbTables ? true : false, tkbTables ? '✓ ' + src.tkb : 'Chưa có');
+    const kinds = SUBJ.filter(([k]) => src.ppct[k]);
+    set('st-ppct', kinds.length ? true : false, kinds.length ? '✓ ' + kinds.map(([k, lab]) => lab + ' (' + src.ppct[k].n + ' dòng)').join(', ') : 'Chưa có');
     const by = (m) => catalog.filter((x) => x.info.mon === m).length;
-    [['Toán', 'Toán'], ['HĐTN', 'HĐTN'], ['Công nghệ', 'Công nghệ']].forEach(([lab, m]) => add(by(m) ? '' : 'bad', 'Giáo án ' + lab + ': ' + (by(m) ? by(m) + ' file' : 'chưa có')));
+    set('st-ga', catalog.length > 0, catalog.length ? '✓ ' + catalog.length + ' file (Toán ' + by('Toán') + ', HĐTN ' + by('HĐTN') + ', Công nghệ ' + by('Công nghệ') + ')' : 'Chưa có');
+    const notes = [];
+    if (loadNote) notes.push('<li>' + esc(loadNote) + '</li>');
+    if (lastSkipped) notes.push('<li class="warn">Bỏ qua ' + lastSkipped + ' file .doc cũ — mở bằng Word, Lưu thành .docx rồi nạp lại.</li>');
     const noWeek = catalog.filter((x) => !x.info.mon || !x.info.weeks.length);
-    if (noWeek.length) add('warn', noWeek.length + ' file giáo án không nhận ra môn/tuần từ tên file: ' + noWeek.slice(0, 3).map((x) => '<i>' + esc(x.name.replace(/\.docx$/i, '')) + '</i>').join(', ') + (noWeek.length > 3 ? '…' : ''));
-    if (lastSkipped) add('warn', 'Bỏ qua ' + lastSkipped + ' file .doc cũ — hãy mở bằng Word, Lưu thành .docx rồi nạp lại.');
-    if (ownCount) add('', 'Bạn đã nạp ' + ownCount + ' file giáo án riêng (được ưu tiên hơn file có sẵn).');
-    $('checklist').innerHTML = items.join('');
+    if (noWeek.length) notes.push('<li class="warn">' + noWeek.length + ' file giáo án không nhận ra môn/tuần từ tên file (ví dụ <i>' + esc(noWeek[0].name.replace(/\.docx$/i, '')) + '</i>). Tên cần có “Tuần …”.</li>');
+    if (ctx && ctx.tkb) {
+      const sub = subjectsTaught();
+      notes.push('<li>' + (sub.length ? 'Tìm thấy ' + ctx.nSlots + ' tiết/tuần của “' + esc(user.ten) + '”: ' + sub.map((x) => x[1]).join(', ') + (ctx.tkb.chuNhiem ? '; chủ nhiệm lớp ' + esc(ctx.tkb.chuNhiem) : '') + '.' : '<b class="bad">Không thấy tên “' + esc(user.ten) + '” trong thời khóa biểu.</b>') + '</li>');
+      const kh = Object.keys(ctx.tkb.khac || {});
+      if (kh.length) notes.push('<li class="warn">Bỏ qua tiết môn khác (chưa có trong biểu mẫu): ' + kh.map((m) => esc(m) + ' ' + ctx.tkb.khac[m] + ' tiết').join(', ') + '.</li>');
+    }
+    $('checklist').innerHTML = notes.join('');
   }
 
   // ---------------------------------------------------------- lập kế hoạch tuần
@@ -123,7 +155,7 @@
     const rng = P.weekRange(week, DATA.mauTuan.gocTuan1);
     $('week-range').textContent = 'Từ ' + rng.tu + ' đến ' + rng.den;
     const box = $('notes');
-    if (!ctx) { box.innerHTML = ''; return; }
+    if (!ctx || !ctx.tkb || !ctx.nSlots) { box.innerHTML = ''; return; }
     seedState(); renderLich(); renderLessons();
     const p = planNow();
     const items = p.lich.days.reduce((n, d) => n + d.sang.length + d.chieu.length, 0);
@@ -147,10 +179,6 @@
     lastSkipped = skipped;
     await reload();
     if (!n) alert('Không tìm thấy file .docx nào trong lựa chọn của bạn.' + (skipped ? '\nFile .doc cũ cần mở bằng Word và Lưu thành .docx.' : ''));
-  }
-  async function reload() {
-    try { await loadCtx(); } catch (e) { console.error(e); alert('Không đọc được dữ liệu: ' + e.message); }
-    renderChecklist(); showWeek();
   }
 
   // ---------------------------------------------------------- chỉnh tay (đang ẨN; bật bằng data/lich.js -> hienChinhSua hoặc thêm ?nangcao=1 vào địa chỉ)
@@ -291,7 +319,7 @@
     try { const me = await KHGD.inspectSource(env, buf); if (me.titles.some((t) => /^CHƯƠNG/i.test(t))) return ''; } catch (e) { /* bỏ qua */ }
     const roman = ((l.chuongPpct || '').match(/CHƯƠNG\s+([IVXL]+)/i) || [])[1];
     if (!roman) return '';
-    const cfgTen = (l.phan || 'Đại số') === 'Đại số' && user && user.chuongToan && user.chuongToan[roman]; if (cfgTen) return cfgTen;
+    const cfgTen = (l.phan || 'Đại số') === 'Đại số' && DATA.chuongToan && DATA.chuongToan[roman]; if (cfgTen) return cfgTen;
     if (chuongCache.has(roman)) return chuongCache.get(roman);
     const re = new RegExp('^CHƯƠNG\\s+' + roman + '\\b', 'i');
     const near = catalog.filter((c) => c.info.mon === 'Toán' && (c.info.phan || 'Đại số') === (l.phan || 'Đại số') && c.key !== l.key)
@@ -330,17 +358,14 @@
   /** Kiểm tra dữ liệu trước khi xem trước / xuất. hard = không thể tạo; soft = tạo được nhưng thiếu. */
   function problems() {
     const hard = []; const soft = [];
-    if (!ctx) { hard.push('Chưa đọc được dữ liệu.'); return { hard, soft }; }
-    if (!ctx.nSlots) hard.push('Thời khóa biểu: không tìm thấy tiết nào của “' + user.tenNgan + '”. Hãy nạp đúng file thời khóa biểu.');
-    const n = (m) => src.ppct.reduce((t, x) => t + x[m], 0);
-    const need = { 'Toán': ['Toán', 'toan', 'Toán'], 'HĐTNHN': ['HĐTN', 'hdtn', 'HĐTN'], 'Công nghệ': ['Công nghệ', 'cn', 'Công nghệ'] };
-    (user.mon || []).forEach((m) => {
-      const x = need[m]; if (!x) return;
-      if (!n(x[1])) hard.push('Kế hoạch giáo dục ' + x[0] + ': chưa có (hoặc không đọc được). Hãy chọn file “Phụ lục III” của môn này.');
-      if (!catalog.some((c) => c.info.mon === x[2])) hard.push('Giáo án ' + x[0] + ': chưa có file nào. Hãy chọn thư mục “Giáo án”.');
+    if (!tkbTables) hard.push('Chưa nạp Thời khóa biểu.');
+    if (!user || !user.ten) hard.push('Chưa điền tên giáo viên (đúng như ghi trong thời khóa biểu).');
+    if (tkbTables && user && user.ten && !(ctx && ctx.nSlots)) hard.push('Không tìm thấy tiết nào của “' + user.ten + '” trong thời khóa biểu. Hãy điền đúng tên như trong thời khóa biểu.');
+    subjectsTaught().forEach(([k, lab, , gm]) => {
+      if (!src.ppct[k] || !src.ppct[k].n) hard.push('Chưa có Kế hoạch giáo dục môn ' + lab + ' (bạn có dạy môn này trong thời khóa biểu).');
+      if (!catalog.some((c) => c.info.mon === gm)) hard.push('Chưa có Giáo án môn ' + lab + '.');
     });
-    const planned = planNow();
-    planned.notes.forEach((t) => soft.push(t));
+    if (!hard.length) planNow().notes.forEach((t) => soft.push(t));
     return { hard, soft };
   }
   function gate(out) {
@@ -385,54 +410,55 @@
   }
 
   // ---------------------------------------------------------- đăng nhập
-  const norm = (s) => nfc(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
-  function checkLogin(ten, truong) {
-    const list = DATA.giaoVienDuocPhep || [];
-    return list.find((g) => norm(g.ten) === norm(ten) && norm(truong).indexOf(norm(g.truong)) >= 0 && norm(truong).length <= norm(g.truong).length + 12) || null;
-  }
-
   // ---------------------------------------------------------- khởi động
   async function init() {
     await idb.open();
-    const enter = (g) => {
-      sessionStorage.setItem('kh.user', JSON.stringify(g));
-      $('login').hidden = true; $('app').hidden = false;
-      $('who').textContent = g.ten + ' — ' + g.truong;
-      user = Object.assign({ tenNgan: g.ten.split(/\s+/).pop(), mon: ['Toán', 'HĐTNHN', 'Công nghệ'], chuNhiem: '' }, g);
-      reload();
-    };
-    const saved = (() => { try { return JSON.parse(sessionStorage.getItem('kh.user') || 'null'); } catch (e) { return null; } })();
-    $('login-form').onsubmit = (ev) => {
-      ev.preventDefault();
-      const g = checkLogin($('lg-ten').value, $('lg-truong').value);
-      if (!g) { say($('lg-msg'), 'Không tìm thấy giáo viên này trong danh sách. Hãy nhập đúng họ tên và tên trường.', 'err'); return; }
-      enter(g);
-    };
-    $('btn-logout').onclick = () => { sessionStorage.removeItem('kh.user'); location.reload(); };
-    if (saved && checkLogin(saved.ten, saved.truong)) enter(saved);
+    $('in-ten').value = localStorage.getItem('kh.ten') || '';
     const sw = $('sel-week');
     for (let i = 1; i <= 40; i++) { const o = document.createElement('option'); o.value = i; o.textContent = i; sw.appendChild(o); }
     const guess = (() => { const t = new Date(); const g = DATA.mauTuan.gocTuan1.split('-').map(Number); const days = Math.floor((t - new Date(g[0], g[1] - 1, g[2])) / 86400000); return Math.min(40, Math.max(1, Math.floor(days / 7) + 1)); })();
     week = Math.min(40, Math.max(1, +(localStorage.getItem('kh.lastWeek') || guess))); sw.value = week; $('in-soan').value = today();
     sw.onchange = () => { localStorage.setItem('kh.lastWeek', sw.value); week = +sw.value; showWeek(); };
     $('in-soan').onchange = () => showWeek();
-    $('in-tkb').onchange = async (e) => {
-      const f = e.target.files[0]; if (!f) return;
-      if (!/\.docx$/i.test(f.name)) { alert('Hãy chọn file thời khóa biểu dạng .docx (file .doc cũ: mở bằng Word, Lưu thành .docx).'); e.target.value = ''; return; }
-      const buf = await readBuf(f);
-      try { await A.readTables(env, buf); } catch (err) { alert('Không đọc được file này: ' + err.message); e.target.value = ''; return; }
-      await idb.put('tkb', { name: nfc(f.name), buf }); e.target.value = ''; await reload();
-    };
-    $('in-ppct').onchange = async (e) => {
-      const fl = Array.from(e.target.files); if (!fl.length) return;
-      for (const k of await idb.keys()) if (String(k).startsWith('p:')) await idb.del(k);
-      await addFiles(fl, 'ppct'); e.target.value = '';
-    };
+    $('in-ten').oninput = () => { localStorage.setItem('kh.ten', $('in-ten').value); applyTeacher(); renderChecklist(); showWeek(); };
+    $('btn-sample').onclick = async () => { localStorage.setItem('kh.sample', '1'); if (!$('in-ten').value) { $('in-ten').value = 'Vân'; localStorage.setItem('kh.ten', 'Vân'); } await reload(); };
+    await reload();
+    const isDocx = (f) => /\.docx$/i.test(f.name) && !f.name.startsWith('~$');
+    const countOld = (list) => list.filter((f) => /\.doc$/i.test(f.name) && !f.name.startsWith('~$')).length;
+    const oldMsg = (n) => (n ? ' (' + n + ' file .doc cũ bị bỏ qua — mở bằng Word, Lưu thành .docx rồi nạp lại)' : '');
+    async function pickTkb(files) {
+      const list = Array.from(files); const found = [];
+      for (const f of list.filter(isDocx)) {
+        try { const buf = await readBuf(f); const t = await A.readTables(env, buf); if (t.length >= 2 && A.listTeachers(t).length) found.push({ f, buf }); } catch (err) { /* không phải thời khóa biểu */ }
+      }
+      if (!found.length) { alert('Không thấy file thời khóa biểu trong lựa chọn (cần file .docx có bảng sáng, bảng chiều, ô dạng “Môn – Giáo viên”).' + oldMsg(countOld(list))); return; }
+      found.sort((a, b) => b.f.lastModified - a.f.lastModified);
+      await idb.put('tkb', { name: nfc(found[0].f.name), buf: found[0].buf });
+      loadNote = found.length > 1 ? 'Thư mục có ' + found.length + ' file thời khóa biểu; đang dùng file mới nhất: ' + nfc(found[0].f.name) + '.' : '';
+      await reload();
+    }
+    async function pickPpct(files) {
+      const list = Array.from(files); let ok = 0; let skip = 0;
+      for (const f of list.filter(isDocx)) {
+        try {
+          const buf = await readBuf(f); const r = A.parsePPCT(await A.readTables(env, buf));
+          if (r.toan.length || r.hdtn.length || r.cn.length) { await idb.put('p:' + nfc(f.name), { name: nfc(f.name), buf }); ok++; } else skip++;
+        } catch (err) { skip++; }
+      }
+      if (!ok) { alert('Không thấy file kế hoạch giảng dạy (Phụ lục III) môn Toán, HĐTN hoặc Công nghệ trong lựa chọn.' + oldMsg(countOld(list))); return; }
+      loadNote = 'Đã nhận ' + ok + ' file kế hoạch giảng dạy' + (skip ? '; bỏ qua ' + skip + ' file không phải kế hoạch (hoặc môn chưa hỗ trợ)' : '') + '.' + oldMsg(countOld(list));
+      await reload();
+    }
+    $('in-tkb-f').onchange = (e) => pickTkb(e.target.files).then(() => { e.target.value = ''; });
+    $('in-tkb').onchange = (e) => pickTkb(e.target.files).then(() => { e.target.value = ''; });
+    $('in-ppct-f').onchange = (e) => pickPpct(e.target.files).then(() => { e.target.value = ''; });
+    $('in-ppct').onchange = (e) => pickPpct(e.target.files).then(() => { e.target.value = ''; });
     $('in-folder').onchange = (e) => addFiles(e.target.files, 'ga').then(() => { e.target.value = ''; });
     $('in-files').onchange = (e) => addFiles(e.target.files, 'ga').then(() => { e.target.value = ''; });
     $('btn-clear').onclick = async () => {
-      if (!confirm('Xoá tất cả dữ liệu bạn đã nạp (thời khóa biểu, kế hoạch giáo dục, giáo án) và quay về dữ liệu có sẵn?')) return;
+      if (!confirm('Xoá tất cả dữ liệu bạn đã nạp (thời khóa biểu, kế hoạch giáo dục, giáo án) ?')) return;
       for (const k of await idb.keys()) { const s = String(k); if (s.startsWith('f:') || s.startsWith('p:') || s === 'tkb' || s === 'template') await idb.del(k); }
+      localStorage.removeItem('kh.sample');
       lastSkipped = 0; await reload();
     };
     $('btn-reset').onclick = () => { if (confirm('Xoá phần đã chỉnh tay của tuần ' + week + ' và lập lại từ dữ liệu?')) { localStorage.removeItem(wkKey(week)); showWeek(); } };

@@ -58,41 +58,60 @@
   const DAYS = { hai: 0, ba: 1, tu: 2, nam: 3, sau: 4 };
   const MON_TKB = { 'toan': 'Toán', 'hdtnhn': 'HĐTNHN', 'c.nghe': 'Công nghệ', 'cong nghe': 'Công nghệ' };
 
+  const SUPPORTED = ['Toán', 'HĐTNHN', 'Công nghệ'];
+
+  /** Mọi tên giáo viên xuất hiện trong thời khóa biểu (để gợi ý khi nhập tên). */
+  function listTeachers(tables) {
+    const set = new Set();
+    tables.slice(0, 2).forEach((tb) => tb.slice(1).forEach((r) => r.slice(2).forEach((c) => {
+      const m = flat(c).match(/[–—-]\s*([^–—-]+)$/); if (m && flat(m[1])) set.add(flat(m[1]));
+    })));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'vi'));
+  }
+
   /**
-   * tables: kết quả readTables của file thời khóa biểu.
-   * gv: { tenNgan, mon:['Toán','HĐTNHN','Công nghệ'], chuNhiem:'7A', them:[{thu,buoi,mon,lop,tiet}] }
-   * Trả về { sang:[5 ngày][{tiet,lop,mon}], chieu:[...] , chuNhiem }
+   * tables: kết quả readTables của file thời khóa biểu (bảng 1 = sáng, bảng 2 = chiều).
+   * ten: tên giáo viên như ghi trong thời khóa biểu (so khớp không phân biệt dấu).
+   * Trả về { sang:[5 ngày][{tiet,lop,mon}], chieu, chuNhiem, khac:{môn:số tiết} }
    */
-  function parseTKB(tables, gv) {
-    const out = { sang: [[], [], [], [], []], chieu: [[], [], [], [], []] };
-    const me = noDia(gv.tenNgan);
-    const allowed = new Set(gv.mon || []);
-    const cn = gv.chuNhiem || '';
-    tables.forEach((tb, ti) => {
-      const buoi = ti === 0 ? 'sang' : (ti === 1 ? 'chieu' : null);
-      if (!buoi || !tb.length) return;
+  function parseTKB(tables, ten) {
+    const out = { sang: [[], [], [], [], []], chieu: [[], [], [], [], []], chuNhiem: '', khac: {} };
+    const me = noDia(ten);
+    if (!me) return out;
+    const cells = [];
+    tables.slice(0, 2).forEach((tb, ti) => {
+      const buoi = ti === 0 ? 'sang' : 'chieu';
+      if (!tb.length) return;
       const lops = tb[0].map((h) => { const m = flat(h).match(/Lớp\s*(\d+[A-Za-z]?)/i); return m ? m[1] : null; });
       let day = -1;
       tb.slice(1).forEach((r) => {
-        const d = DAYS[noDia(r[0])];
-        if (d != null) day = d;
-        if (day < 0) return;
+        const d = DAYS[noDia(r[0])]; if (d != null) day = d;
         const tiet = parseInt(flat(r[1]), 10);
-        if (!tiet) return;
+        if (day < 0 || !tiet) return;
         lops.forEach((lop, ci) => {
           if (!lop || ci < 2 || r[ci] == null) return;
-          const txt = flat(r[ci]);
-          if (!txt) return;
+          const txt = flat(r[ci]); if (!txt) return;
           const m = txt.match(/^(.*?)\s*[–—-]\s*([^–—-]+)$/);
-          const mon = flat(m ? m[1] : txt); const giao = m ? flat(m[2]) : '';
-          if (/^Chào cờ$/i.test(mon)) { if (lop === cn) out[buoi][day].push({ tiet, lop, mon: 'Chào cờ' }); return; }
-          if (/^SHCN$/i.test(mon)) { if (lop === cn) out[buoi][day].push({ tiet, lop, mon: 'SHCN' }); return; }
-          const nm = MON_TKB[noDia(mon)];
-          if (nm && allowed.has(nm) && noDia(giao) === me) out[buoi][day].push({ tiet, lop, mon: nm === 'Công nghệ' ? 'Công nghệ' : nm });
+          cells.push({ buoi, day, tiet, lop, mon: flat(m ? m[1] : txt), giao: m ? noDia(m[2]) : '' });
         });
       });
     });
-    (gv.them || []).forEach((x) => out[x.buoi || 'chieu'][x.thu].push({ tiet: x.tiet || '', lop: x.lop || cn, mon: x.mon }));
+    const mine = cells.filter((c) => c.giao === me);
+    const hasHD = new Set(mine.filter((c) => MON_TKB[noDia(c.mon)] === 'HĐTNHN').map((c) => c.lop));
+    const shcn = mine.filter((c) => /^SHCN$/i.test(c.mon));
+    const cn = (shcn.find((c) => hasHD.has(c.lop)) || shcn[0] || {}).lop || '';
+    out.chuNhiem = cn;
+    cells.forEach((c) => {
+      if (cn && c.lop === cn && /^Chào cờ$/i.test(c.mon)) out[c.buoi][c.day].push({ tiet: c.tiet, lop: c.lop, mon: 'Chào cờ' });
+      else if (cn && c.lop === cn && /^SHCN$/i.test(c.mon) && c.giao === me) out[c.buoi][c.day].push({ tiet: c.tiet, lop: c.lop, mon: 'SHCN' });
+    });
+    mine.forEach((c) => {
+      if (/^SHCN$/i.test(c.mon) || /^Chào cờ$/i.test(c.mon)) return;
+      const nm = MON_TKB[noDia(c.mon)];
+      if (nm) out[c.buoi][c.day].push({ tiet: c.tiet, lop: c.lop, mon: nm });
+      else out.khac[c.mon] = (out.khac[c.mon] || 0) + 1;
+    });
+    if (cn) out.chieu[4].push({ tiet: '', lop: cn, mon: 'SH Đội' });
     ['sang', 'chieu'].forEach((b) => out[b].forEach((list) => list.sort((a, c) => (+a.tiet || 99) - (+c.tiet || 99))));
     return out;
   }
@@ -160,12 +179,11 @@
     const maxToan = toanDS.reduce((m, e) => Math.max(m, ...e.tiets, 0), 0);
     const hdtnW = (ctx.ppct.hdtn || []).filter((e) => e.tuan === week).sort((a, b) => a.ppct - b.ppct);
     const cnW = (ctx.ppct.cn || []).filter((e) => e.tuan === week).sort((a, b) => a.ppct - b.ppct);
-    const dd = gv.dungCu == null ? 'Tivi' : gv.dungCu;
+    const dd = 'Tivi';
 
     // đếm số tiết Toán mỗi lớp trong tuần để tính tiết PPCT
     const toanStart = {};
     const pos = { hdtn: 0, cn: 0 }; const toanPos = {};
-    const anchor = gv.tienDo && gv.tienDo['Toán'];
     const slotsPerWeek = {};
     ['sang', 'chieu'].forEach((b) => ctx.tkb[b].forEach((list) => list.forEach((s) => { if (s.mon === 'Toán') slotsPerWeek[s.lop] = (slotsPerWeek[s.lop] || 0) + 1; })));
     const byWeekTiets = []; // dự phòng khi không có mốc tiến độ
@@ -185,21 +203,36 @@
     const rows = [];
     days.forEach((d) => ['sang', 'chieu'].forEach((b) => d[b].forEach((r) => rows.push(r))));
 
-    // --- Toán: mỗi lớp lần lượt Đại số (theo mốc tiến độ) rồi Hình học / hoặc theo kế hoạch giáo dục của tuần
-    const weekItems = (phan) => {
-      const out = []; const have = new Set();
-      toanAllHk.filter((e) => e.phan === phan && e.weeks.indexOf(week) >= 0).forEach((e) => e.tiets.forEach((t) => { if (!have.has(t)) { have.add(t); out.push({ tiet: t, e }); } }));
-      return out.sort((x, y) => x.tiet - y.tiet);
+    // --- Toán: mỗi tuần, các tiết kế hoạch xếp vào tuần đó (Hình học và Đại số, dòng nhiều tuần được chia đều).
+    //     Tuần nào kế hoạch không xếp tiết Hình học nào thì mọi tiết Toán của tuần dạy tiếp Đại số theo thứ tự.
+    const allToan = ctx.ppct.toan || [];
+    const byWeek = (phan) => {
+      const res = {}; const seen = new Set();
+      allToan.filter((e) => e.phan === phan).forEach((e) => {
+        const k = e.weeks.length; if (!k) return;
+        e.tiets.forEach((t, i) => {
+          const key = e.hk + ':' + t + ':' + e.weeks.join(','); if (seen.has(key)) return; seen.add(key);
+          const v = e.weeks[Math.min(k - 1, Math.floor(i * k / e.tiets.length))];
+          (res[v] = res[v] || []); if (!res[v].some((x) => x.tiet === t)) res[v].push({ tiet: t, e, phan });
+        });
+      });
+      Object.keys(res).forEach((v) => res[v].sort((x, y) => x.tiet - y.tiet));
+      return res;
     };
-    const dsMax = toanAllHk.filter((e) => e.phan === 'Đại số').reduce((m, e) => Math.max(m, ...e.tiets, 0), 0);
+    const dsWeek = byWeek('Đại số'); const hhWeek = byWeek('Hình học');
+    const dsList = []; const dsHave = new Set();
+    allToan.filter((e) => e.phan === 'Đại số').forEach((e) => e.tiets.forEach((t) => { if (!dsHave.has(t)) { dsHave.add(t); dsList.push({ tiet: t, e, phan: 'Đại số' }); } }));
+    dsList.sort((x, y) => x.tiet - y.tiet);
     const seqFor = (lop) => {
-      if (hk === 1 && anchor && week >= anchor.tuan) {
-        const start = anchor.tiet + (week - anchor.tuan) * (slotsPerWeek[lop] || 0);
-        const items = [];
-        for (let t = start; t <= dsMax && items.length < (slotsPerWeek[lop] || 0); t++) { const e = toanByTiet.get(t); if (e) items.push({ tiet: t, e }); }
-        return items.concat(weekItems('Hình học'));
+      const n = slotsPerWeek[lop] || 0; let ptr = 0; let res = [];
+      for (let v = 1; v <= week; v++) {
+        const h = (hhWeek[v] || []).slice(0, n);
+        const dr = (dsWeek[v] || []).length;
+        const d = h.length ? Math.min(dr, n - h.length) : (dr ? n : 0);
+        res = dsList.slice(ptr, ptr + d).concat(h);
+        ptr += d;
       }
-      return weekItems('Đại số').concat(weekItems('Hình học'));
+      return res;
     };
     const seqs = {};
     rows.filter((r) => r.mon === 'Toán').forEach((r) => {
@@ -279,5 +312,5 @@
     return { lich, lessons, notes: Array.from(new Set(notes)) };
   }
 
-  return { readTables, parseTKB, parsePPCT, plan, noDia };
+  return { readTables, parseTKB, listTeachers, parsePPCT, plan, noDia };
 });

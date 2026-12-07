@@ -18,7 +18,7 @@ vc.on('jsdomError', (e) => { if (!/navigation/.test(e.message)) console.log('[js
       const mem = {}; const mk = () => ({ getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } });
       Object.defineProperty(w, 'localStorage', { value: mk() }); Object.defineProperty(w, 'sessionStorage', { value: mk() });
       Object.defineProperty(w, 'JSZip', { get: () => require('jszip'), set: () => {}, configurable: true });
-      w.indexedDB = indexedDB; w.IDBKeyRange = IDBKeyRange; w.confirm = () => true; w.alert = (m) => console.log('[alert]', String(m).split(String.fromCharCode(10)).join(' / '));
+      w.indexedDB = indexedDB; w.IDBKeyRange = IDBKeyRange; w.confirm = () => true; w.File = w.File; w.alert = (m) => console.log('[alert]', String(m).split(String.fromCharCode(10)).join(' / '));
       w.fetch = async (u) => { const p = path.join(root, decodeURIComponent(u)); if (!fs.existsSync(p)) return { ok: false, status: 404 }; const b = fs.readFileSync(p); const ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); return { ok: true, status: 200, arrayBuffer: async () => ab }; };
       w.URL.createObjectURL = (b) => { w.__blob = b; return 'blob:x'; }; w.URL.revokeObjectURL = () => {};
     },
@@ -26,17 +26,35 @@ vc.on('jsdomError', (e) => { if (!/navigation/.test(e.message)) console.log('[js
   const w = dom.window; const d = w.document;
   await new Promise((r) => w.addEventListener('load', r));
   await new Promise((r) => setTimeout(r, 500));
-  const login = (t, s) => { d.getElementById('lg-ten').value = t; d.getElementById('lg-truong').value = s; d.getElementById('login-form').dispatchEvent(new w.Event('submit', { cancelable: true })); };
-  login('Nguyễn Văn Sai', 'THCS Lơ Ku');
-  console.log('đăng nhập sai ->', d.getElementById('lg-msg').textContent, '| app ẩn:', d.getElementById('app').hidden);
-  login(ten || 'ngô  thị vân', truong || 'Trường THCS Lơ Ku');
-  console.log('đăng nhập đúng -> app ẩn:', d.getElementById('app').hidden, '|', d.getElementById('who').textContent);
-  await new Promise((r) => setTimeout(r, 500));
-  console.log([...d.querySelectorAll('#checklist li')].map((x) => '  - ' + x.textContent).join('\n'));
-  const sel = d.getElementById('sel-week'); sel.value = week; sel.dispatchEvent(new w.Event('change'));
-  await new Promise((r) => setTimeout(r, 4000));
-  console.log('bảng chỉnh tay (ẩn):', d.querySelectorAll('#tbl-lich tr').length, 'hàng,', d.querySelectorAll('.lesson').length, 'giáo án, ẩn =', d.getElementById('adv').hidden);
-  console.log('tuần:', [...d.querySelectorAll('#notes li')].map((x) => x.textContent).join(' | '));
+  const ev = (el, t) => el.dispatchEvent(new w.Event(t, { bubbles: true }));
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const upload = async (id, files) => { // giả lập chọn file
+    const input = d.getElementById(id);
+    const fl = files.map((f) => new w.File([fs.readFileSync(f)], path.basename(f)));
+    Object.defineProperty(input, 'files', { value: fl, configurable: true }); ev(input, 'change'); await wait(1500);
+  };
+  const status = () => ['st-tkb', 'st-ppct', 'st-ga'].map((i) => i.replace('st-', '') + ': ' + d.getElementById(i).textContent).join(' | ');
+  console.log('1) chưa nạp gì:', status());
+  d.getElementById('btn-export').click(); await wait(300);
+  console.log('   bấm xuất ->', d.getElementById('st-export').textContent);
+  const sel = d.getElementById('sel-week'); sel.value = week; ev(sel, 'change');
+  if (process.env.UPLOAD) {
+    const D = path.join(root, 'data'); const G = path.join(D, 'giaoan'); const M = path.join(D, 'mac-dinh');
+    await upload('in-tkb-f', [path.join(M, 'thoi-khoa-bieu.docx'), path.join(M, 'ke-hoach-toan-7.docx')]);
+    d.getElementById('in-ten').value = 'Ngô Thị Vân'; ev(d.getElementById('in-ten'), 'input');
+    await upload('in-ppct-f', ['ke-hoach-toan-7.docx', 'ke-hoach-hdtn-7.docx', 'ke-hoach-cong-nghe-6.docx', 'thoi-khoa-bieu.docx'].map((f) => path.join(M, f)));
+    console.log('2) nạp thiếu giáo án:', status());
+    d.getElementById('btn-export').click(); await wait(300);
+    console.log('   bấm xuất ->', d.getElementById('st-export').textContent);
+    await upload('in-folder', fs.readdirSync(G).filter((f) => /\.docx$/.test(f)).map((f) => path.join(G, f)));
+  } else {
+    d.getElementById('in-ten').value = 'Ngô Thị Vân'; ev(d.getElementById('in-ten'), 'input');
+    d.getElementById('btn-sample').click(); await wait(2500);
+  }
+  console.log('3) đủ dữ liệu:', status());
+  console.log('   ', [...d.querySelectorAll('#checklist li')].map((x) => x.textContent).join(' / '));
+  await wait(1500);
+  console.log('   tuần:', [...d.querySelectorAll('#notes li')].map((x) => x.textContent).join(' | '));
   d.getElementById('in-soan').value = '2026-12-06'; d.getElementById('in-soan').dispatchEvent(new w.Event('change'));
   d.getElementById('btn-export').click();
   for (let i = 0; i < 60 && !w.__blob; i++) await new Promise((r) => setTimeout(r, 500));

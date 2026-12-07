@@ -521,8 +521,9 @@
         if (prevFull === true) putClone(T_PB); else if (prevFull === false) putClone(T_EMPTY);
 
         if (mon === 'HĐTN') {
-          const iS = els.findIndex((e) => isW(e, 'p') && /^TIẾT\s*1/i.test(txt(e).trim()));
-          if (iS < 0) throw new Error('Không tìm thấy "TIẾT 1" trong: ' + l.key);
+          let iS = els.findIndex((e) => isW(e, 'p') && /^TIẾT\s*1/i.test(txt(e).trim()));
+          if (iS < 0) iS = els.findIndex((e) => isW(e, 'p') && txt(e).trim()); // bài kiểm tra: không có “TIẾT 1”, lấy dòng đầu làm tiêu đề
+          if (iS < 0) throw new Error('Giáo án trống: ' + l.key);
           if (sent) {
             putClone(T_TTITLE, txt(els[iS]).trim());
             putClone(T_TMON, l.monLine || monLineFor(mon, []));
@@ -536,7 +537,7 @@
               if (isW(e, 'p') && /^TIẾT\s*[123]/i.test(t)) pre = true;
               if (pre && isW(e, 'p')) {
                 if (!t) continue;
-                if (/^TIẾT/i.test(t)) putClone(T_TTITLE, t);
+                if (/^TIẾT/i.test(t) || e === els[iS]) putClone(T_TTITLE, t);
                 else if (/^Môn/i.test(t)) putClone(T_TMON, 'Hoạt động trải nghiệm hướng nghiệp; Lớp 7');
                 else if (/^Thời gian/i.test(t)) putClone(T_TTIME, t);
                 else putClone(T_TSUB, t);

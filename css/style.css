@@ -50,3 +50,18 @@ input[type=text],input[type=date],select,textarea{font:inherit;border:1px solid 
 .checklist{list-style:none;padding:0;margin:6px 0 12px}.checklist li{padding:2px 0 2px 26px;position:relative;font-size:14px}
 .checklist li::before{position:absolute;left:0;content:"✔";color:var(--ok);font-weight:700}
 .checklist li.warn::before{content:"!";color:#b26a00}.checklist li.bad::before{content:"✘";color:var(--err)}
+
+/* Nạp dữ liệu: lưới 3 cột (nút chính | nút chọn file | trạng thái), dòng gợi ý nằm dưới, thẳng cột */
+.upl{display:flex;flex-direction:column;gap:14px;margin:8px 0 12px}
+.uplrow{display:grid;grid-template-columns:220px 110px minmax(0,1fr);gap:4px 12px;align-items:center}
+.uplrow .btn{text-align:center;box-sizing:border-box;width:100%;padding:9px 12px}
+.uplrow .btn.ghost{padding:8px 12px}
+.uplrow .hint{grid-column:1/-1;font-size:12.5px;color:var(--mute)}
+.st{font-size:13.5px;color:var(--mute)}.st.ok{color:#2e7d32}.st.bad{color:#c62828}
+/* Giáo viên và tuần: nhãn một cột, ô nhập một cột */
+.form{display:grid;grid-template-columns:130px minmax(0,460px);gap:10px 12px;align-items:center}
+.form>label{justify-self:start}
+.form input[type=text],.form input[type=date],.form select{width:100%;box-sizing:border-box;padding:7px 9px}
+.form .inl{display:flex;align-items:center;gap:12px}.form .inl select{width:90px}
+@media(max-width:620px){.uplrow{grid-template-columns:1fr 1fr}.uplrow .st{grid-column:1/-1}.form{grid-template-columns:1fr}}
+#btn-preview,#btn-export{font-size:15px;padding:10px 22px;min-width:190px;text-align:center;box-sizing:border-box}
