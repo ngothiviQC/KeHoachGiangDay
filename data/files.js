@@ -115,7 +115,7 @@
  "VÂN - HĐTN 7 (Tuần 32; Tiết 94,95,96).docx",
  "VÂN - HĐTN 7 (Tuần 8, Tiết 22,23,24).docx",
  "VÂN - HĐTNHN 7 (Tuần 11; Tiết 31, 32,33).docx",
- "VÂN - HĐTNHN 7 (Tuần 12; Tuần 34,35,36).docx",
+ "VÂN - HĐTNHN 7 (Tuần 12; Tiết  34,35,36).docx",
  "VÂN-  CÔNG NGHỆ 6 (Tuần 1;Tiết 1).docx",
  "VÂN- CÔNG NGHỆ (Tuần 18;Tiết 18).docx",
  "VÂN- CÔNG NGHỆ (Tuần 29; Tiết 29).docx",

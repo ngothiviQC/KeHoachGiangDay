@@ -517,6 +517,11 @@
     };
     let added = 0;
 
+    // Bảng lịch báo giảng gần kín trang 1: đoạn trống + đoạn ngắt trang của biểu mẫu bị tràn sang trang 2 rồi mới ngắt → trang 2 trống.
+    // Bỏ hai đoạn đó, cho “Ngày soạn” tự xuống trang mới (pageBreakBefore).
+    for (let i = iDate - 1; i > 0 && isW(B[i], 'p') && !txt(B[i]).trim(); i--) body.removeChild(B[i]);
+    pageBreakBefore(B[iDate]);
+
     const trimContent = (els, start) => {
       let list = els.slice(start).filter((e) => !isSigTable(e));
       while (list.length && (isBlank(list[list.length - 1]))) list.pop();

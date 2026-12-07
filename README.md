@@ -6,13 +6,13 @@ Trang web tĩnh (không cần máy chủ) giúp xuất **kế hoạch giảng d�
 1. **Tải dữ liệu lên** (mỗi nút chọn được cả thư mục, hoặc "chọn file"):
    - **Thời khóa biểu** – file Word có bảng sáng và bảng chiều, mỗi ô dạng “Môn – Giáo viên”.
    - **Kế hoạch giảng dạy** – các file “Phụ lục III” (Toán, HĐTN, Công nghệ). Trang tự nhận môn theo nội dung bảng.
-   - **Giáo án** – thư mục “Giáo án” (chỉ .docx). Tên file cần có “Tuần …”; Toán có “BÀI n”; HĐTN, Công nghệ có thêm “Tiết …”.
+   - **Giáo án** – thư mục “Giáo án” (chỉ .docx). Tuần dạy lấy từ kế hoạch giáo dục, không đọc từ tên file. Tên file cần nhận ra môn; HĐTN, Công nghệ có “Tiết …”.
 2. **Tên giáo viên** – điền đúng như ghi trong thời khóa biểu (có gợi ý); gõ cả họ tên cũng được, trang so khớp theo tên cuối. Chọn **tuần** và ngày soạn.
 3. **Xem trước kế hoạch** rồi **Xuất file Word**. Nếu thiếu dữ liệu, trang cảnh báo và chặn xuất (thiếu nặng) hoặc hỏi lại (thiếu nhẹ).
 
 Nút “Dùng dữ liệu mẫu (cô Vân)” nạp sẵn dữ liệu có trong repo để thử nhanh.
 
-Cách lập tự động (`js/auto.js`): lọc tiết của giáo viên trong thời khóa biểu; lớp chủ nhiệm lấy từ ô SHCN và HĐTNHN; số tiết PPCT lấy từ kế hoạch giảng dạy (Toán: Hình học theo tuần ghi trong kế hoạch, các tiết còn lại dạy tiếp Đại số); giáo án ghép theo số bài / tuần / tiết trong tên file; bài kéo dài nhiều tuần tự ghi “[Đã gửi ở tuần …]”. Điều không tự xác định được hiện thành cảnh báo. Phần chỉnh tay lịch và giáo án đang ẩn (mở bằng `?nangcao=1`).
+Cách lập tự động (`js/auto.js`): lọc tiết của giáo viên trong thời khóa biểu; lớp chủ nhiệm lấy từ ô SHCN và HĐTNHN; số tiết PPCT lấy từ kế hoạch giảng dạy (Toán: Hình học theo tuần ghi trong kế hoạch, các tiết còn lại dạy tiếp Đại số); giáo án ghép theo nội dung bài (Toán) và số tiết trong tên file (HĐTN, Công nghệ); tuần lấy từ kế hoạch giáo dục; bài kéo dài nhiều tuần tự ghi “[Đã gửi ở tuần …]”. Điều không tự xác định được hiện thành cảnh báo. Phần chỉnh tay lịch và giáo án đang ẩn (mở bằng `?nangcao=1`).
 
 ## Cấu trúc
 - `index.html`, `css/style.css`, `js/app.js` — giao diện.
@@ -36,4 +36,4 @@ node tests/ui-smoke.js 15 ra.docx
 ## Lưu ý
 - Chỉ đọc được giáo án **.docx** (file .doc cũ cần lưu sang .docx).
 - Biểu mẫu phải giữ các mục: “Ngày soạn”, “*MÔN TOÁN”, “CHƯƠNG …”, “BÀI …”, “HOẠT ĐỘNG TRẢI NGHIỆM HƯỚNG NGHIỆP”, “TIẾT 1 …”, “MÔN CÔNG NGHỆ”, dòng `=====` (builder lấy các đoạn này làm mẫu định dạng).
-- Tên file giáo án nên có “Tuần …” (và “Tiết …” với HĐTN/Công nghệ) để trang tự gợi ý.
+- Tên file giáo án không cần ghi “Tuần …” (tuần đổi theo năm). HĐTN và Công nghệ cần có “Tiết …”.

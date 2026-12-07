@@ -30,13 +30,14 @@
   function parseName(name) {
     const n = base(name);
     let mon = '';
-    if (/HĐTN/i.test(n)) mon = 'HĐTN';
+    if (/TOÁN/i.test(n)) mon = 'Toán'; // file Toán có thể ghi “HĐTN” (hoạt động thực hành trải nghiệm) trong tên
+    else if (/HĐTN/i.test(n)) mon = 'HĐTN';
     else if (/CÔNG\s*NG[HỆ]*Ệ?/i.test(n)) mon = 'Công nghệ';
-    else if (/TOÁN/i.test(n)) mon = 'Toán';
     const phan = /HÌNH\s*HỌC/i.test(n) ? 'Hình học' : (/ĐẠI\s*SỐ/i.test(n) ? 'Đại số' : '');
     const w = n.match(/(?:TUẦN|Tuần)\s*([\d,\s]+)/);
     const t = n.match(/Tiết\s*([\d,\s]+)/i);
-    return { name: n, mon, phan, weeks: w ? nums(w[1]) : [], tiets: t ? nums(t[1]) : [] };
+    let tiets = t ? nums(t[1]) : [];
+    return { name: n, mon, phan, weeks: w ? nums(w[1]) : [], tiets };
   }
 
   const ROW_MON = { 'Toán': 'Toán', 'HĐTNHN': 'HĐTN', 'HĐTN': 'HĐTN', 'Công nghệ': 'Công nghệ' };

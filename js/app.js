@@ -137,8 +137,8 @@
     const notes = [];
     if (loadNote) notes.push('<li>' + esc(loadNote) + '</li>');
     if (lastSkipped) notes.push('<li class="warn">Bỏ qua ' + lastSkipped + ' file .doc cũ — mở bằng Word, Lưu thành .docx rồi nạp lại.</li>');
-    const noWeek = catalog.filter((x) => !x.info.mon || !x.info.weeks.length);
-    if (noWeek.length) notes.push('<li class="warn">' + noWeek.length + ' file giáo án không nhận ra môn/tuần từ tên file (ví dụ <i>' + esc(noWeek[0].name.replace(/\.docx$/i, '')) + '</i>). Tên cần có “Tuần …”.</li>');
+    const noWeek = catalog.filter((x) => !x.info.mon);
+    if (noWeek.length) notes.push('<li class="warn">' + noWeek.length + ' file giáo án không nhận ra môn từ tên file (ví dụ <i>' + esc(noWeek[0].name.replace(/\.docx$/i, '')) + '</i>). Tuần dạy lấy từ kế hoạch giáo dục, tên file chỉ cần nhận ra môn (HĐTN/Công nghệ cần thêm “Tiết …”).</li>');
     if (ctx && ctx.tkb) {
       const sub = subjectsTaught();
       notes.push('<li>' + (sub.length ? 'Tìm thấy ' + ctx.nSlots + ' tiết/tuần của “' + esc(user.ten) + '”: ' + sub.map((x) => x[1]).join(', ') + (ctx.tkb.chuNhiem ? '; chủ nhiệm lớp ' + esc(ctx.tkb.chuNhiem) : '') + '.' : '<b class="bad">Không thấy tên “' + esc(user.ten) + '” trong thời khóa biểu.</b>') + '</li>');
@@ -417,9 +417,9 @@
     await idb.open();
     $('in-ten').value = localStorage.getItem('kh.ten') || '';
     const sw = $('sel-week');
-    for (let i = 1; i <= 40; i++) { const o = document.createElement('option'); o.value = i; o.textContent = i; sw.appendChild(o); }
-    const guess = (() => { const t = new Date(); const g = DATA.mauTuan.gocTuan1.split('-').map(Number); const days = Math.floor((t - new Date(g[0], g[1] - 1, g[2])) / 86400000); return Math.min(40, Math.max(1, Math.floor(days / 7) + 1)); })();
-    week = Math.min(40, Math.max(1, +(localStorage.getItem('kh.lastWeek') || guess))); sw.value = week; $('in-soan').value = today();
+    for (let i = 1; i <= 35; i++) { const o = document.createElement('option'); o.value = i; o.textContent = i; sw.appendChild(o); }
+    const guess = (() => { const t = new Date(); const g = DATA.mauTuan.gocTuan1.split('-').map(Number); const days = Math.floor((t - new Date(g[0], g[1] - 1, g[2])) / 86400000); return Math.min(35, Math.max(1, Math.floor(days / 7) + 1)); })();
+    week = Math.min(35, Math.max(1, +(localStorage.getItem('kh.lastWeek') || guess))); sw.value = week; $('in-soan').value = today();
     sw.onchange = () => { localStorage.setItem('kh.lastWeek', sw.value); week = +sw.value; showWeek(); };
     $('in-soan').onchange = () => showWeek();
     $('in-ten').oninput = () => { localStorage.setItem('kh.ten', $('in-ten').value); applyTeacher(); renderChecklist(); showWeek(); };

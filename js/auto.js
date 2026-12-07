@@ -269,7 +269,7 @@
     const lessons = []; const seen = new Map();
     const addLesson = (c, mon, extra) => {
       if (seen.has(c.key)) return seen.get(c.key);
-      const start = c.info.weeks.length ? Math.min.apply(null, c.info.weeks) : week;
+      const start = (extra && extra.start) || week; // tuần bắt đầu do kế hoạch giáo dục quyết định, không lấy từ tên file
       const l = Object.assign({ mon, key: c.key, name: c.info.name, startWeek: start, mode: start < week ? 'sent' : 'full', sentWeek: start < week ? start : null, chuong: '', monLine: '', timeLine: '' }, extra || {});
       lessons.push(l); seen.set(c.key, l); return l;
     };
@@ -298,19 +298,23 @@
       const [sh, lo] = a.length <= b.length ? [a, b] : [b, a];
       return sh.length >= 4 && sh.every((x) => lo.indexOf(x) >= 0) ? 1 : 0;
     };
-    const wkDist = (c, w) => (c.info.weeks.length ? Math.min.apply(null, c.info.weeks.map((x) => Math.abs(x - w))) : 99);
     const contentFind = (e) => {
       const A = toks(e.bai); if (!A.length) return null;
       const generic = A.every((x) => GENERIC.has(x) || /^\d+$/.test(x));
-      const w0 = e.weeks.length ? e.weeks[0] : week; const all = [];
+      const all = []; const nBai = (noDia(e.bai).match(/^bai\s*(\d+)/) || [])[1];
       toanFiles.forEach((c) => {
         if ((c.info.phan || 'Đại số') !== e.phan) return;
         const hkF = (c.name.match(/HKII|HKI/) || [])[0]; if (hkF && e.hk && (hkF === 'HKII' ? 2 : 1) !== e.hk) return; // khác học kì
-        const d = wkDist(c, w0); const numA = A.filter((x) => /^\d+$/.test(x)).join(',');
-        (c.sections || []).forEach((s, i) => { const B = toks(s.title); if (B.filter((x) => /^\d+$/.test(x)).join(',') !== numA) return; const sc = secScore(A, B); if (sc) all.push({ c, i, sc, d }); });
+        const d = 0; const numA = A.filter((x) => /^\d+$/.test(x)).join(',');
+        (c.sections || []).forEach((s, i) => {
+          const B = toks(s.title); if (B.filter((x) => /^\d+$/.test(x)).join(',') !== numA) return;
+          const mB = noDia(s.title).match(/^bai\s*(\d+)/); // số bài theo sách giáo khoa cố định: cùng số thì ưu tiên, khác số thì loại
+          if (nBai && mB && +mB[1] !== +nBai) return;
+          const sc = secScore(A, B) + (nBai && mB ? 1.5 : 0); if (secScore(A, B)) all.push({ c, i, sc, d });
+        });
       });
-      // tên bài chung chung (Luyện tập, Ôn tập…) có thể lặp ở nhiều chương: chỉ nhận file gần tuần đó, trừ khi chỉ có đúng một bài như vậy
-      const ok = generic ? all.filter((x) => x.d <= 1).concat(all.length === 1 ? all : []) : all;
+      // tên bài chung chung (Luyện tập, Ôn tập…) có thể lặp ở nhiều chương: chỉ nhận khi chỉ có đúng một bài như vậy
+      const ok = generic ? (all.length === 1 ? all : []) : all;
       let best = null;
       ok.forEach((x) => { if (!best || x.sc > best.sc || (x.sc === best.sc && x.d < best.d)) best = x; });
       return best;
@@ -338,25 +342,30 @@
       if (!f) {
         const kw = KEY.find(([re]) => re.test(e.bai));
         if (kw) {
-          const inWeek = (c) => c.info.weeks.indexOf(week) >= 0;
-          f = same.find((c) => kw[1].test(c.name) && inWeek(c) && baiNums(c.name).length === 0) || same.find((c) => kw[1].test(c.name) && baiNums(c.name).length === 0 && /THỰC HÀNH/i.test(c.name));
+          const hkOf = (c) => ((c.name.match(/HKII|HKI/) || [])[0] === 'HKII' ? 2 : 1);
+          const cs = same.filter((c) => kw[1].test(c.name) && baiNums(c.name).length === 0 && (!e.hk || hkOf(c) === e.hk));
+          f = cs.length === 1 ? cs[0] : null;
+          if (!f && cs.length > 1) { notes.push('Có ' + cs.length + ' giáo án cùng loại cho “' + e.bai + '” (' + e.phan + ', tiết ' + r.ppct + '), chưa chọn được tự động.'); return; }
         }
       }
       if (!f) { notes.push('Chưa thấy giáo án cho “' + e.bai + '” (' + e.phan + ', tiết ' + r.ppct + ').'); return; }
       r.key = f.key;
-      const l = addLesson(f, 'Toán', { monLine: 'Môn Toán (' + e.phan + '); Lớp 7' });
+      const inf0 = bai_info(e);
+      const l = addLesson(f, 'Toán', { monLine: 'Môn Toán (' + e.phan + '); Lớp 7', start: firstTaught(inf0.tiets, e.phan) || (inf0.weeks.length ? inf0.weeks[0] : week) });
       if (!l.chuongPpct) { l.chuongPpct = e.chuong || ''; l.phan = e.phan; }
       if (!l.timeLine) { const all = bai_tiets(e); l.timeLine = 'Thời gian thực hiện: ' + all.length + ' tiết (Tuần ' + l.startWeek + ': Tiết ' + all.join(', ') + ')'; }
     });
     [['HĐTNHN', 'HĐTN'], ['Công nghệ', 'Công nghệ']].forEach(([rm, mon]) => {
       const rs = rows.filter((r) => r.mon === rm && r.ppct);
       if (!rs.length) return;
-      const cands = cat.filter((c) => c.info.mon === mon && c.info.weeks.indexOf(week) >= 0);
-      if (!cands.length) { notes.push('Chưa thấy giáo án ' + mon + ' ghi “Tuần ' + week + '” trong tên file.'); return; }
-      // ưu tiên file có ghi đúng tiết PPCT
+      const plan = (mon === 'HĐTN' ? ctx.ppct.hdtn : ctx.ppct.cn) || [];
+      const files = cat.filter((c) => c.info.mon === mon);
+      // ghép theo số tiết PPCT ghi trong tên file; tuần do kế hoạch giáo dục quyết định (tên file không còn được tin về tuần)
       rs.forEach((r) => {
-        const f = cands.find((c) => c.info.tiets.indexOf(+r.ppct) >= 0) || cands[0];
-        r.key = f.key; addLesson(f, mon);
+        const f = files.find((c) => c.info.tiets.indexOf(+r.ppct) >= 0);
+        if (!f) { notes.push('Chưa thấy giáo án ' + mon + ' có “Tiết ' + r.ppct + '” trong tên file.'); return; }
+        const wks = plan.filter((x) => f.info.tiets.indexOf(x.ppct) >= 0).map((x) => x.tuan);
+        r.key = f.key; addLesson(f, mon, { start: wks.length ? Math.min.apply(null, wks) : week });
       });
     });
     rows.forEach((r) => { delete r.__src; delete r.__e; });
