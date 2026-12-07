@@ -172,7 +172,7 @@
     const rng = P.weekRange(week, ctx.goc);
     const notes = [];
     const gv = ctx.gv;
-    const cat = (ctx.catalog || []).map((c) => ({ key: c.key, name: c.name, info: P.parseName(c.name) }));
+    const cat = (ctx.catalog || []).map((c) => ({ key: c.key, name: c.name, sections: c.sections || [], info: P.parseName(c.name) }));
     const hk = week <= 18 ? 1 : 2;
     const toanAllHk = (ctx.ppct.toan || []).filter((e) => e.hk === hk);
     const toanDS = toanAllHk.filter((e) => e.phan === 'Đại số');
@@ -224,9 +224,9 @@
     const dsList = []; const dsHave = new Set();
     allToan.filter((e) => e.phan === 'Đại số').forEach((e) => e.tiets.forEach((t) => { if (!dsHave.has(t)) { dsHave.add(t); dsList.push({ tiet: t, e, phan: 'Đại số' }); } }));
     dsList.sort((x, y) => x.tiet - y.tiet);
-    const seqFor = (lop) => {
+    const seqFor = (lop, W) => {
       const n = slotsPerWeek[lop] || 0; let ptr = 0; let res = [];
-      for (let v = 1; v <= week; v++) {
+      for (let v = 1; v <= (W || week); v++) {
         const h = (hhWeek[v] || []).slice(0, n);
         const dr = (dsWeek[v] || []).length;
         const d = h.length ? Math.min(dr, n - h.length) : (dr ? n : 0);
@@ -234,6 +234,15 @@
         ptr += d;
       }
       return res;
+    };
+    // tuần đầu tiên mà các tiết của một bài được xếp vào lịch dạy (theo đúng thứ tự dạy, không theo cột “tuần” danh nghĩa của kế hoạch)
+    const lop0 = (rows.find((r) => r.mon === 'Toán') || {}).lop; const taughtCache = {};
+    const firstTaught = (tiets, phan) => {
+      for (let W = 1; W <= week; W++) {
+        const l = taughtCache[W] || (taughtCache[W] = seqFor(lop0, W));
+        if (l.some((x) => x.phan === phan && tiets.indexOf(x.tiet) >= 0)) return W;
+      }
+      return null;
     };
     const seqs = {};
     rows.filter((r) => r.mon === 'Toán').forEach((r) => {
@@ -265,23 +274,66 @@
       lessons.push(l); seen.set(c.key, l); return l;
     };
     // gộp các dòng cùng tên bài và liền tiết (bài kéo dài nhiều dòng/tuần trong kế hoạch giáo dục)
-    const bai_tiets = (e) => {
-      const set = new Set(e.tiets); let grew = true;
+    const bai_info = (e) => {
+      const set = new Set(e.tiets); const wk = new Set(e.weeks); let grew = true;
       while (grew) {
         grew = false;
         toanAllHk.forEach((x) => {
           if (x === e || x.phan !== e.phan || x.bai !== e.bai || x.tiets.every((t) => set.has(t))) return;
-          if (x.tiets.some((t) => set.has(t - 1) || set.has(t + 1) || set.has(t))) { x.tiets.forEach((t) => set.add(t)); grew = true; }
+          if (x.tiets.some((t) => set.has(t - 1) || set.has(t + 1) || set.has(t))) { x.tiets.forEach((t) => set.add(t)); x.weeks.forEach((w) => wk.add(w)); grew = true; }
         });
       }
-      return Array.from(set).sort((a, b) => a - b);
+      return { tiets: Array.from(set).sort((a, b) => a - b), weeks: Array.from(wk).sort((a, b) => a - b) };
     };
+    const bai_tiets = (e) => bai_info(e).tiets;
     const toanFiles = cat.filter((c) => c.info.mon === 'Toán');
+    // --- ghép theo NỘI DUNG giáo án: tên bài trong kế hoạch = tiêu đề từng bài trong file giáo án (kế hoạch đổi theo năm, tên file có thể lệch tuần)
+    const ROMAN = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12 };
+    const GENERIC = new Set(['luyen', 'tap', 'chung', 'on', 'hoc', 'ki', 'kiem', 'tra', 'giua', 'cuoi', 'bai', 'chuong', 'trang']);
+    const toks = (t) => noDia(t).replace(/^bai\s*\d+\s*[.:\-]?\s*/, '').replace(/^bai\s+(?=\D)/, '').replace(/(^|\s)trang\s*\d+/g, ' ').replace(/(^|\s)thuc hanh(\s|$)/g, ' ').replace(/[^a-z0-9\s]/g, ' ').split(/\s+/)
+      .filter((x) => x && ['hdthtn', 'hdtn', 'stem'].indexOf(x) < 0).map((x) => (ROMAN[x] ? String(ROMAN[x]) : x));
+    const secScore = (a, b) => {
+      if (!a.length || !b.length) return 0;
+      if (a.length === b.length && a.every((x, i) => x === b[i])) return 2;
+      const [sh, lo] = a.length <= b.length ? [a, b] : [b, a];
+      return sh.length >= 4 && sh.every((x) => lo.indexOf(x) >= 0) ? 1 : 0;
+    };
+    const wkDist = (c, w) => (c.info.weeks.length ? Math.min.apply(null, c.info.weeks.map((x) => Math.abs(x - w))) : 99);
+    const contentFind = (e) => {
+      const A = toks(e.bai); if (!A.length) return null;
+      const generic = A.every((x) => GENERIC.has(x) || /^\d+$/.test(x));
+      const w0 = e.weeks.length ? e.weeks[0] : week; const all = [];
+      toanFiles.forEach((c) => {
+        if ((c.info.phan || 'Đại số') !== e.phan) return;
+        const hkF = (c.name.match(/HKII|HKI/) || [])[0]; if (hkF && e.hk && (hkF === 'HKII' ? 2 : 1) !== e.hk) return; // khác học kì
+        const d = wkDist(c, w0); const numA = A.filter((x) => /^\d+$/.test(x)).join(',');
+        (c.sections || []).forEach((s, i) => { const B = toks(s.title); if (B.filter((x) => /^\d+$/.test(x)).join(',') !== numA) return; const sc = secScore(A, B); if (sc) all.push({ c, i, sc, d }); });
+      });
+      // tên bài chung chung (Luyện tập, Ôn tập…) có thể lặp ở nhiều chương: chỉ nhận file gần tuần đó, trừ khi chỉ có đúng một bài như vậy
+      const ok = generic ? all.filter((x) => x.d <= 1).concat(all.length === 1 ? all : []) : all;
+      let best = null;
+      ok.forEach((x) => { if (!best || x.sc > best.sc || (x.sc === best.sc && x.d < best.d)) best = x; });
+      return best;
+    };
+    const addSec = (c, i, e) => {
+      let l = seen.get(c.key);
+      if (!l) { l = { mon: 'Toán', key: c.key, name: c.info.name, startWeek: week, mode: 'full', sentWeek: null, chuong: '', monLine: 'Môn Toán (' + e.phan + '); Lớp 7', timeLine: '', phan: e.phan, secs: [] }; lessons.push(l); seen.set(c.key, l); }
+      if (!l.secs) return l; // file đã được dùng nguyên file
+      if (!l.secs.some((u) => u.i === i)) {
+        const inf = bai_info(e); const first = firstTaught(inf.tiets, e.phan) || (inf.weeks.length ? inf.weeks[0] : week); const sent = first < week;
+        l.secs.push({ i, mode: sent ? 'sent' : 'full', sentWeek: sent ? first : null, chuongPpct: e.chuong || '', timeLine: 'Thời gian thực hiện: ' + inf.tiets.length + ' tiết (Tuần ' + first + ': Tiết ' + inf.tiets.join(', ') + ')' });
+        l.secs.sort((x, y) => x.i - y.i);
+      }
+      l.mode = l.secs.every((u) => u.mode === 'sent') ? 'sent' : 'full'; l.sentWeek = l.mode === 'sent' ? l.secs[0].sentWeek : null;
+      return l;
+    };
     const KEY = [[/HĐTHTN|HĐTN/i, /HĐTHTN|THỰC HÀNH/i], [/Ôn tập/i, /ÔN TẬP/i], [/Kiểm tra/i, /KT[CG]K/i], [/Luyện tập chung/i, /LTC|LUYỆN TẬP/i], [/Bài tập cuối chương|Bài tập chương/i, /BTC|BT CHƯƠNG/i]];
     rows.forEach((r) => {
       if (r.mon !== 'Toán' || !r.__e) return;
       const e = r.__e; const n = (e.bai.match(/Bài\s*(\d+)/i) || [])[1];
       const same = toanFiles.filter((c) => (c.info.phan || 'Đại số') === e.phan);
+      const cf = contentFind(e);
+      if (cf) { r.key = cf.c.key; addSec(cf.c, cf.i, e); return; }
       let f = n ? same.find((c) => baiNums(c.name).indexOf(+n) >= 0) : null;
       if (!f) {
         const kw = KEY.find(([re]) => re.test(e.bai));

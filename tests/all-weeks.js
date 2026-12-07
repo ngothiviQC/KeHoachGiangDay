@@ -6,7 +6,7 @@ const env = { JSZip, DOMParser, XMLSerializer }; const R = (...p) => fs.readFile
   const tkb = A.parseTKB(await A.readTables(env, R('data/mac-dinh/thoi-khoa-bieu.docx')), 'Vân');
   const ppct = { toan: [], hdtn: [], cn: [] };
   for (const f of ['ke-hoach-toan-7.docx', 'ke-hoach-hdtn-7.docx', 'ke-hoach-cong-nghe-6.docx']) { const r = A.parsePPCT(await A.readTables(env, R('data/mac-dinh', f))); for (const k in r) ppct[k] = ppct[k].concat(r[k]); }
-  const catalog = FILES.map((n) => ({ key: n, name: n })); const tpl = R('data/template.docx');
+  const catalog = await require('./catalog')(env, FILES); const tpl = R('data/template.docx');
   let bad = 0;
   for (let w = 1; w <= 35; w++) {
     const p = A.plan(w, { tkb, ppct, catalog, gv: { ten: 'Ngô Thị Vân', to: '' }, goc: DATA.mauTuan.gocTuan1 });

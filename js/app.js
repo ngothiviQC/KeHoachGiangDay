@@ -100,6 +100,7 @@
         s.name += (s.name ? ', ' : '') + rec.name; s.n += r[k].length;
       });
     }
+    for (const c of catalog) { if (c.info.mon === 'Toán') { const inf = await getInfo(c.key); c.sections = (inf && inf.sections) || []; } }
     dataSig = [src.tkb, Object.keys(src.ppct).map((k) => k + src.ppct[k].name).join(','), catalog.length, ownCount].join('|');
   }
   /** Lọc thời khóa biểu theo tên giáo viên đang nhập. */
@@ -149,7 +150,7 @@
 
   // ---------------------------------------------------------- lập kế hoạch tuần
   function planNow() {
-    return A.plan(week, { tkb: ctx.tkb, ppct: ctx.ppct, catalog: catalog.map((c) => ({ key: c.key, name: c.name })), gv: user, goc: DATA.mauTuan.gocTuan1 }, { ngaySoan: fmtDate($('in-soan').value) });
+    return A.plan(week, { tkb: ctx.tkb, ppct: ctx.ppct, catalog: catalog.map((c) => ({ key: c.key, name: c.name, sections: c.sections || [] })), gv: user, goc: DATA.mauTuan.gocTuan1 }, { ngaySoan: fmtDate($('in-soan').value) });
   }
   function showWeek() {
     const rng = P.weekRange(week, DATA.mauTuan.gocTuan1);
@@ -189,7 +190,7 @@
     if (saved && saved.edited && saved.sig === dataSig) { st = saved; return; }
     const p = planNow();
     st = { sig: dataSig, days: p.lich.days.map((d) => ({ thu: d.thu, ngay: d.ngay, sang: pad3(d.sang), chieu: pad3(d.chieu) })), cfg: {}, notes: p.notes };
-    p.lessons.forEach((l) => { st.cfg[l.key] = { mode: l.mode, sentWeek: l.sentWeek, chuong: l.chuong || '', monLine: l.monLine || '', timeLine: l.timeLine || '', chuongPpct: l.chuongPpct || '', phan: l.phan || '' }; });
+    p.lessons.forEach((l) => { st.cfg[l.key] = { mode: l.mode, sentWeek: l.sentWeek, chuong: l.chuong || '', monLine: l.monLine || '', timeLine: l.timeLine || '', chuongPpct: l.chuongPpct || '', phan: l.phan || '', secs: l.secs ? l.secs.map((u) => Object.assign({}, u)) : null }; });
   }
   function save() { st.edited = true; localStorage.setItem(wkKey(week), JSON.stringify(st)); }
 
@@ -315,8 +316,8 @@
   // ---------------------------------------------------------- tạo / xem trước / xuất file
   const chuongCache = new Map();
   /** Giáo án không ghi dòng "CHƯƠNG …" -> lấy từ giáo án khác cùng chương (theo số La Mã trong kế hoạch giáo dục). */
-  async function findChuong(l, buf) {
-    try { const me = await KHGD.inspectSource(env, buf); if (me.titles.some((t) => /^CHƯƠNG/i.test(t))) return ''; } catch (e) { /* bỏ qua */ }
+  async function findChuong(l, buf, sec) {
+    try { const me = await KHGD.inspectSource(env, buf); if (sec != null ? !!(me.sections[sec] && me.sections[sec].chuong) : me.titles.some((t) => /^CHƯƠNG/i.test(t))) return ''; } catch (e) { /* bỏ qua */ }
     const roman = ((l.chuongPpct || '').match(/CHƯƠNG\s+([IVXL]+)/i) || [])[1];
     if (!roman) return '';
     const cfgTen = (l.phan || 'Đại số') === 'Đại số' && DATA.chuongToan && DATA.chuongToan[roman]; if (cfgTen) return cfgTen;
@@ -346,8 +347,9 @@
       const pi = P.parseName(key);
       let mon = pi.mon;
       if (!mon) { const r = rowsInOrder().find((x) => x.key === key); mon = (r && HAS_GA[r.mon]) || 'Toán'; }
-      const l = { mon, key, mode: cfg.mode, sentWeek: cfg.sentWeek, chuong: cfg.chuong, monLine: cfg.monLine, timeLine: cfg.timeLine, chuongPpct: cfg.chuongPpct, phan: cfg.phan, startWeek: pi.weeks.length ? Math.min.apply(null, pi.weeks) : week };
-      if (mon === 'Toán' && !l.chuong) l.chuong = await findChuong(l, sources[key]);
+      const l = { mon, key, mode: cfg.mode, sentWeek: cfg.sentWeek, chuong: cfg.chuong, monLine: cfg.monLine, timeLine: cfg.timeLine, chuongPpct: cfg.chuongPpct, phan: cfg.phan, secs: cfg.secs ? cfg.secs.map((u) => Object.assign({}, u)) : undefined, startWeek: pi.weeks.length ? Math.min.apply(null, pi.weeks) : week };
+      if (mon === 'Toán' && l.secs) { for (const u of l.secs) { if (!u.chuong) u.chuong = await findChuong({ chuongPpct: u.chuongPpct, phan: l.phan, key, startWeek: l.startWeek }, sources[key], u.i); } }
+      else if (mon === 'Toán' && !l.chuong) l.chuong = await findChuong(l, sources[key]);
       lessons.push(l);
     }
     const rng = P.weekRange(week, DATA.mauTuan.gocTuan1);

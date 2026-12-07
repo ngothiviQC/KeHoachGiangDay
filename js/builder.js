@@ -326,11 +326,40 @@
     return { idx, lines };
   }
 
+  /** Giáo án có thể gồm nhiều bài (mỗi bài có phần tiêu đề + "Môn học" + "I. MỤC TIÊU"). Trả về [{start,end}] theo chỉ số phần tử. */
+  function sectionsOf(els) {
+    const marks = [];
+    els.forEach((e, i) => { if (isW(e, 'p') && RE_MARK.test(txt(e).trim())) marks.push(i); });
+    const starts = [0];
+    for (let k = 1; k < marks.length; k++) {
+      let m = -1;
+      for (let i = marks[k] - 1; i > marks[k - 1] && i >= marks[k] - 8; i--) { if (isW(els[i], 'p') && /^M[ôo]n[^a-zà-ỹ]/i.test(txt(els[i]).trim() + ' ')) { m = i; break; } }
+      if (m < 0) continue; // không có phần tiêu đề riêng: thuộc bài trước
+      let s = m;
+      while (s - 1 > marks[k - 1] && m - s < 5 && isW(els[s - 1], 'p') && txt(els[s - 1]).trim() && !hasPageBreak(els[s - 1])) s--;
+      // các dòng "Ngày …/Họ và tên …/Tổ chuyên môn …" đứng trước tiêu đề cũng thuộc phần đầu của bài này
+      let q = s; let j = s;
+      while (j - 1 > marks[k - 1] && (isW(els[j - 1], 'p') || isW(els[j - 1], 'tbl'))) {
+        const t = txt(els[j - 1]).trim();
+        if (!t) { j--; continue; }
+        if (/^(Ngày\s|Họ và tên|Tổ chuyên môn)/i.test(t) && !isSigTable(els[j - 1])) { j--; q = j; continue; }
+        break;
+      }
+      starts.push(q);
+    }
+    return starts.map((s, i) => ({ start: s, end: i + 1 < starts.length ? starts[i + 1] : els.length }));
+  }
+
   /** Đọc thông tin nhanh của 1 giáo án (để hiển thị trên giao diện). */
   async function inspectSource(env, data) {
     const pkg = await openPkg(env, data);
     const els = bodyKids(pkg);
     const h = analyzeHeader(els);
+    const sections = sectionsOf(els).map((sc) => {
+      const hh = analyzeHeader(els.slice(sc.start, sc.end));
+      const ls = hh.lines.map((x) => x.text);
+      return { title: ls.filter((t) => !/^\(?\s*Thời gian/i.test(t) && !/^Môn[^a-zà-ỹ]/i.test(t + ' ') && !/^\(Đại số/i.test(t) && !/^CHƯƠNG/i.test(t)).join(' '), chuong: ls.find((t) => /^CHƯƠNG/i.test(t)) || '' };
+    });
     const time = h.lines.find((l) => /Thời gian thực hiện/i.test(l.text));
     const titles = h.lines.filter((l) => !/^\(?\s*Thời gian/i.test(l.text) && !/^Môn\b/i.test(l.text) && !/^\(Đại số/i.test(l.text)).map((l) => l.text);
     const tiets = [];
@@ -340,7 +369,7 @@
         if (m) tiets.push(m[0]);
       }
     });
-    return { titles, time: time ? time.text : '', nTiet: time ? ((time.text.match(/(\d+)\s*tiết/i) || [])[1] || '') : '', hasMarker: h.idx >= 0, tietHeads: tiets };
+    return { sections, titles, time: time ? time.text : '', nTiet: time ? ((time.text.match(/(\d+)\s*tiết/i) || [])[1] || '') : '', hasMarker: h.idx >= 0, tietHeads: tiets };
   }
 
   // ---------------------------------------------------------------- bảng lịch báo giảng
@@ -509,12 +538,17 @@
       else { const p = putClone(T_CN); if (added) pageBreakBefore(p); }
       added++;
       let prevFull = null; let lastChuong = '';
-      for (const l of list) {
-        const data = opts.sources[l.key];
-        if (!data) throw new Error('Thiếu file giáo án: ' + l.key);
+      for (const l0 of list) {
+        const data = opts.sources[l0.key];
+        if (!data) throw new Error('Thiếu file giáo án: ' + l0.key);
         const S = await openPkg(env, data);
         const imp = new Importer(T, S);
-        const els = bodyKids(S);
+        const allEls = bodyKids(S);
+        const secDefs = (l0.secs && l0.secs.length) ? sectionsOf(allEls) : null;
+        const units = secDefs ? l0.secs.filter((u) => secDefs[u.i]).map((u) => ({ l: Object.assign({}, l0, u), els: allEls.slice(secDefs[u.i].start, secDefs[u.i].end) })) : [{ l: l0, els: allEls }];
+        if (!units.length) units.push({ l: l0, els: allEls });
+        for (const unit of units) {
+        const l = unit.l; const els = unit.els;
         const h = analyzeHeader(els);
         if (h.idx < 0 && mon !== 'HĐTN') throw new Error('Không tìm thấy mục "I. MỤC TIÊU" trong: ' + l.key);
         const sent = l.mode === 'sent';
@@ -576,6 +610,7 @@
           await importList(imp, trimContent(els, h.idx));
         }
         prevFull = !sent;
+        }
       }
     }
     putClone(T_EMPTY);

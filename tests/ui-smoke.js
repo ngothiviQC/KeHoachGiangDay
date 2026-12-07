@@ -31,7 +31,7 @@ vc.on('jsdomError', (e) => { if (!/navigation/.test(e.message)) console.log('[js
   const upload = async (id, files) => { // giả lập chọn file
     const input = d.getElementById(id);
     const fl = files.map((f) => new w.File([fs.readFileSync(f)], path.basename(f)));
-    Object.defineProperty(input, 'files', { value: fl, configurable: true }); ev(input, 'change'); await wait(1500);
+    Object.defineProperty(input, 'files', { value: fl, configurable: true }); ev(input, 'change'); await wait(800); for (let i = 0; i < 80 && /Đang/.test(d.getElementById('st-ga').textContent + d.getElementById('checklist').textContent); i++) await wait(500); await wait(id === 'in-folder' || id === 'in-files' ? 12000 : 1500);
   };
   const status = () => ['st-tkb', 'st-ppct', 'st-ga'].map((i) => i.replace('st-', '') + ': ' + d.getElementById(i).textContent).join(' | ');
   console.log('1) chưa nạp gì:', status());
@@ -49,7 +49,7 @@ vc.on('jsdomError', (e) => { if (!/navigation/.test(e.message)) console.log('[js
     await upload('in-folder', fs.readdirSync(G).filter((f) => /\.docx$/.test(f)).map((f) => path.join(G, f)));
   } else {
     d.getElementById('in-ten').value = 'Ngô Thị Vân'; ev(d.getElementById('in-ten'), 'input');
-    d.getElementById('btn-sample').click(); await wait(2500);
+    d.getElementById('btn-sample').click(); for (let i = 0; i < 240 && !/✓/.test(d.getElementById('st-ga').textContent); i++) await wait(500); await wait(1500);
   }
   console.log('3) đủ dữ liệu:', status());
   console.log('   ', [...d.querySelectorAll('#checklist li')].map((x) => x.textContent).join(' / '));

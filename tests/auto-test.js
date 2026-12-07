@@ -2,7 +2,7 @@
 const fs = require('fs'); const path = require('path'); const JSZip = require('jszip'); const { DOMParser } = require('@xmldom/xmldom');
 const A = require('../js/auto.js'); const DATA = require('../data/lich.js'); const FILES = require('../data/files.js');
 const ref = require('./ref-tuan.json');
-const env = { JSZip, DOMParser };
+const env = { JSZip, DOMParser, XMLSerializer: require('@xmldom/xmldom').XMLSerializer };
 const rd = (f) => fs.readFileSync(path.join(__dirname, '../data/mac-dinh', f));
 (async () => {
   const gv = { ten: 'Vân', to: 'Tổ Tự Nhiên' };
@@ -10,7 +10,7 @@ const rd = (f) => fs.readFileSync(path.join(__dirname, '../data/mac-dinh', f));
   console.log('lớp chủ nhiệm:', tkb.chuNhiem, '| môn khác:', JSON.stringify(tkb.khac));
   const ppct = { toan: [], hdtn: [], cn: [] };
   for (const f of ['ke-hoach-toan-7.docx', 'ke-hoach-hdtn-7.docx', 'ke-hoach-cong-nghe-6.docx']) { const r = A.parsePPCT(await A.readTables(env, rd(f))); for (const k in r) ppct[k] = ppct[k].concat(r[k]); }
-  const catalog = FILES.map((n) => ({ key: n, name: n }));
+  const catalog = await require('./catalog')(env, FILES);
   let diff = 0;
   for (const w of (process.argv[2] ? [+process.argv[2]] : [14, 15])) {
     const out = A.plan(w, { tkb, ppct, catalog, gv, goc: DATA.mauTuan.gocTuan1 });
