@@ -10,7 +10,8 @@
 #tbl th{border-bottom:2px solid var(--ink);font-size:13px}
 #tbl .c{text-align:center;width:64px}
 #tbl tbody tr{cursor:pointer}#tbl tbody tr:hover{background:#f3f7fd}
-.yes{color:var(--ok);font-weight:700}.no{color:#bbb}
+.yes{color:var(--ok);font-weight:700}
+#tbl .dir{font-size:12px;color:var(--mute)}.no{color:#bbb}
 .detail{grid-column:1/-1}
 .lib.open .side,.lib.open .listbox{display:none}
 .dhead{display:flex;gap:12px;align-items:center;margin-bottom:10px}.dhead h2{flex:1;margin:0;font-size:18px}

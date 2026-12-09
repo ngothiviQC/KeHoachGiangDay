@@ -286,7 +286,10 @@
       return { tiets: Array.from(set).sort((a, b) => a - b), weeks: Array.from(wk).sort((a, b) => a - b) };
     };
     const bai_tiets = (e) => bai_info(e).tiets;
-    const toanFiles = cat.filter((c) => c.info.mon === 'Toán');
+    // khối của lớp dạy Toán (“7A” → 7): chỉ ghép giáo án cùng khối (file ghi khối khác, ví dụ thư mục “TOÁN 8”, thì bỏ qua)
+    const khoi = parseInt(lop0, 10) || null;
+    const lopLine = 'Lớp ' + (khoi || 7);
+    const toanFiles = cat.filter((c) => c.info.mon === 'Toán' && (!khoi || !c.info.khoi || c.info.khoi === khoi));
     // --- ghép theo NỘI DUNG giáo án: tên bài trong kế hoạch = tiêu đề từng bài trong file giáo án (kế hoạch đổi theo năm, tên file có thể lệch tuần)
     const ROMAN = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10, xi: 11, xii: 12 };
     const GENERIC = new Set(['luyen', 'tap', 'chung', 'on', 'hoc', 'ki', 'kiem', 'tra', 'giua', 'cuoi', 'bai', 'chuong', 'trang']);
@@ -321,7 +324,7 @@
     };
     const addSec = (c, i, e) => {
       let l = seen.get(c.key);
-      if (!l) { l = { mon: 'Toán', key: c.key, name: c.info.name, startWeek: week, mode: 'full', sentWeek: null, chuong: '', monLine: 'Môn Toán (' + e.phan + '); Lớp 7', timeLine: '', phan: e.phan, secs: [] }; lessons.push(l); seen.set(c.key, l); }
+      if (!l) { l = { mon: 'Toán', key: c.key, name: c.info.name, startWeek: week, mode: 'full', sentWeek: null, chuong: '', monLine: 'Môn Toán (' + e.phan + '); ' + lopLine, timeLine: '', phan: e.phan, secs: [] }; lessons.push(l); seen.set(c.key, l); }
       if (!l.secs) return l; // file đã được dùng nguyên file
       if (!l.secs.some((u) => u.i === i)) {
         const inf = bai_info(e); const first = firstTaught(inf.tiets, e.phan) || (inf.weeks.length ? inf.weeks[0] : week); const sent = first < week;
@@ -351,7 +354,7 @@
       if (!f) { notes.push('Chưa thấy giáo án cho “' + e.bai + '” (' + e.phan + ', tiết ' + r.ppct + ').'); return; }
       r.key = f.key;
       const inf0 = bai_info(e);
-      const l = addLesson(f, 'Toán', { monLine: 'Môn Toán (' + e.phan + '); Lớp 7', start: firstTaught(inf0.tiets, e.phan) || (inf0.weeks.length ? inf0.weeks[0] : week) });
+      const l = addLesson(f, 'Toán', { monLine: 'Môn Toán (' + e.phan + '); ' + lopLine, start: firstTaught(inf0.tiets, e.phan) || (inf0.weeks.length ? inf0.weeks[0] : week) });
       if (!l.chuongPpct) { l.chuongPpct = e.chuong || ''; l.phan = e.phan; }
       if (!l.timeLine) { const all = bai_tiets(e); l.timeLine = 'Thời gian thực hiện: ' + all.length + ' tiết (Tuần ' + l.startWeek + ': Tiết ' + all.join(', ') + ')'; }
     });
@@ -362,7 +365,8 @@
       const files = cat.filter((c) => c.info.mon === mon);
       // ghép theo số tiết PPCT ghi trong tên file; tuần do kế hoạch giáo dục quyết định (tên file không còn được tin về tuần)
       rs.forEach((r) => {
-        const f = files.find((c) => c.info.tiets.indexOf(+r.ppct) >= 0);
+        const k = parseInt(r.lop, 10);
+        const f = files.find((c) => c.info.tiets.indexOf(+r.ppct) >= 0 && (!k || !c.info.khoi || c.info.khoi === k));
         if (!f) { notes.push('Chưa thấy giáo án ' + mon + ' có “Tiết ' + r.ppct + '” trong tên file.'); return; }
         const wks = plan.filter((x) => f.info.tiets.indexOf(x.ppct) >= 0).map((x) => x.tuan);
         r.key = f.key; addLesson(f, mon, { start: wks.length ? Math.min.apply(null, wks) : week });

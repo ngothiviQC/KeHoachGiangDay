@@ -167,13 +167,52 @@
     box.innerHTML = li.join('');
   }
 
+  /**
+   * Thư mục con của file khi chọn cả thư mục (“chọn thư mục”), giữ lại để biết môn / khối: “Giáo án/TOÁN 8/Bài 1.docx” → “TOÁN 8”.
+   * Bỏ thư mục ngoài cùng (thư mục vừa chọn) nếu nó chỉ là tên chung như “Giáo án”, hoặc không ghi môn / khối mà bên trong còn thư mục con.
+   */
+  function relDir(f) {
+    const parts = nfc(f.webkitRelativePath || '').split('/').slice(0, -1).map((x) => x.trim()).filter(Boolean);
+    if (parts.length) {
+      const top = P.parseName(parts[0] + '/x.docx');
+      if (/^(giao\s*an|giaoan)$/.test(A.noDia(parts[0])) || (parts.length > 1 && !top.mon && !top.khoi)) parts.shift();
+    }
+    return parts.join('/');
+  }
+  /**
+   * Chọn cả thư mục giáo án: tóm tắt trang hiểu mỗi thư mục là môn gì, khối mấy, bao nhiêu file (và tổng số file .doc cũ bị bỏ qua)
+   * để giáo viên xem trước khi tải lên. Trả về false nếu giáo viên bấm Huỷ.
+   */
+  function confirmFolders(files) {
+    const groups = new Map(); let doc = 0;
+    files.forEach((f) => {
+      const nm = nfc(f.name); if (nm.startsWith('~$')) return;
+      if (!/\.docx$/i.test(nm)) { if (/\.doc$/i.test(nm)) doc++; return; }
+      const dir = relDir(f); const i = P.parseName((dir ? dir + '/' : '') + nm);
+      const k = dir || '(thư mục đã chọn)';
+      const g = groups.get(k) || { n: 0, mon: new Set(), khoi: new Set() };
+      g.n++; g.mon.add(i.mon || '?'); g.khoi.add(i.khoi || '?'); groups.set(k, g);
+    });
+    if (!groups.size) return true;
+    const lines = Array.from(groups).sort((a, b) => a[0].localeCompare(b[0], 'vi', { numeric: true })).map(([k, g]) => {
+      const mon = Array.from(g.mon).join('/'); const kh = Array.from(g.khoi).join('/');
+      return (mon.includes('?') || kh.includes('?') ? '⚠ ' : '✓ ') + k + ': ' + g.n + ' file → ' + mon.replace('?', 'chưa rõ môn') + ', khối ' + kh.replace('?', 'chưa rõ');
+    });
+    const more = lines.length > 25 ? '\n… và ' + (lines.length - 25) + ' thư mục nữa' : '';
+    const total = Array.from(groups.values()).reduce((a, g) => a + g.n, 0);
+    return confirm('Trang sẽ tải lên ' + total + ' file .docx, hiểu như sau:\n\n' + lines.slice(0, 25).join('\n') + more +
+      (doc ? '\n\n' + doc + ' file .doc cũ bị bỏ qua (mở bằng Word, Lưu thành .docx).' : '') +
+      '\n\nDòng ⚠: trang chưa nhận ra môn / khối, hãy đổi tên thư mục kiểu “TOÁN 8”, “Tin6”. Vẫn tải lên?');
+  }
   async function addFiles(fileList, kind) {
     let n = 0; let skipped = 0;
+    if (kind !== 'ppct' && Array.from(fileList).some((f) => f.webkitRelativePath) && !confirmFolders(Array.from(fileList))) return;
     for (const f of Array.from(fileList)) {
       const nm = nfc(f.name);
       if (nm.startsWith('~$')) continue;
       if (!/\.docx$/i.test(nm)) { if (/\.doc$/i.test(nm)) skipped++; continue; }
-      await store((kind === 'ppct' ? 'p:' : 'f:') + nm, { name: nm, buf: await readBuf(f) });
+      const dir = kind === 'ppct' ? '' : relDir(f);
+      await store((kind === 'ppct' ? 'p:' : 'f:') + (dir ? dir + '/' : '') + nm, dir ? { name: nm, dir, buf: await readBuf(f) } : { name: nm, buf: await readBuf(f) });
       n++;
     }
     lastSkipped = skipped;
@@ -433,7 +472,7 @@
       const rec = await idb.get(key); if (!rec) continue;
       cloudSay('Đang đưa lên Google Drive ' + (++n) + '/' + keys.length + '…');
       try {
-        const f = await C().upload(SUBOF(key), rec.name, rec.buf, DOCX_MIME, { kind: KIND(key) });
+        const f = await C().upload(SUBOF(key), rec.name, rec.buf, DOCX_MIME, { kind: KIND(key) }, rec.dir || '');
         rec.driveId = f.id; rec.mtime = f.modifiedTime; await idb.put(key, rec);
       } catch (e) { console.error(e); fail.push(rec.name); if (e instanceof C().DriveAuthError) break; }
     }
@@ -445,9 +484,9 @@
     try {
       cloudSay('Đang đồng bộ với Google Drive…');
       const f = await C().ensureFolders();
-      const [ga, ng] = await Promise.all([C().list(f.giaoan), C().list(f.nguon)]);
+      const [ga, ng] = await Promise.all([C().listTree(f.giaoan), C().list(f.nguon)]);
       const want = new Map();                                    // khóa IndexedDB -> file trên Drive
-      ga.filter((x) => /\.docx$/i.test(x.name)).forEach((x) => want.set('f:' + nfc(x.name), x));
+      ga.filter((x) => /\.docx$/i.test(x.name)).forEach((x) => want.set('f:' + (x.dir ? x.dir + '/' : '') + nfc(x.name), x));
       ng.filter((x) => x.appProperties && x.appProperties.kind === 'ppct').forEach((x) => want.set('p:' + nfc(x.name), x));
       const tk = ng.filter((x) => x.appProperties && x.appProperties.kind === 'tkb').sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime))[0];
       if (tk) want.set('tkb', tk);
@@ -464,8 +503,10 @@
         const rec = await idb.get(k);
         if (rec && rec.driveId === d.id && rec.mtime === d.modifiedTime) continue;
         cloudSay('Đang tải từ Google Drive ' + i + '/' + want.size + ': ' + d.name);
-        await idb.put(k, { name: nfc(d.name), buf: await C().download(d.id), driveId: d.id, mtime: d.modifiedTime });
-        infoCache.delete(nfc(d.name)); got++;
+        const r = { name: nfc(d.name), buf: await C().download(d.id), driveId: d.id, mtime: d.modifiedTime };
+        if (d.dir) r.dir = d.dir;
+        await idb.put(k, r);
+        infoCache.delete(k.slice(2)); got++;
       }
       if (localOnly.length && confirm('Máy này có ' + localOnly.length + ' file (giáo án, thời khóa biểu, kế hoạch giáo dục) chưa có trên Google Drive.\nĐưa lên Drive để dùng được trên máy khác (iPad…)?')) {
         pending = pending.concat(localOnly); await flushUploads();

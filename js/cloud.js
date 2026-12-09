@@ -127,6 +127,38 @@ export async function list(folderId) {
   } while (page);
   return out;
 }
+/**
+ * Liệt kê mọi file trong thư mục và các thư mục con (do trang tạo). Mỗi file có thêm `dir`: đường dẫn thư mục con, ví dụ "TOÁN 8/HKI".
+ * Lưu ý quyền drive.file: thư mục / file tạo bằng tay trên drive.google.com KHÔNG hiện ở đây.
+ */
+export async function listTree(folderId, dir = '') {
+  const out = []; let page = '';
+  do {
+    const u = new URL(DRIVE + '/files');
+    u.searchParams.set('q', `'${q(folderId)}' in parents and trashed=false`);
+    u.searchParams.set('fields', `nextPageToken,files(${FIELDS})`);
+    u.searchParams.set('pageSize', '1000');
+    if (page) u.searchParams.set('pageToken', page);
+    const j = await (await api(u)).json();
+    for (const f of j.files) {
+      if (f.mimeType === FOLDER) out.push(...(await listTree(f.id, (dir ? dir + '/' : '') + f.name.normalize('NFC'))));
+      else out.push({ ...f, dir });
+    }
+    page = j.nextPageToken || '';
+  } while (page);
+  return out;
+}
+const subCache = new Map();
+/** Thư mục con theo đường dẫn "A/B" bên trong parent (tạo nếu chưa có). */
+async function subFolder(parent, path) {
+  let id = parent; let key = parent;
+  for (const seg of path.split('/').map((x) => x.trim()).filter(Boolean)) {
+    key += '/' + seg;
+    if (!subCache.has(key)) subCache.set(key, (await findFolder(seg, id)) || (await makeFolder(seg, id)));
+    id = subCache.get(key);
+  }
+  return id;
+}
 async function findFolder(name, parent) {
   const u = new URL(DRIVE + '/files');
   u.searchParams.set('q', `name='${q(name)}' and mimeType='${FOLDER}' and '${q(parent)}' in parents and trashed=false`);
@@ -169,15 +201,16 @@ export async function download(id) {
 }
 /**
  * Tải file lên thư mục `sub`. Trùng tên trong thư mục → ghi đè (giữ nguyên id, Drive lưu phiên bản cũ).
- * props: appProperties (ví dụ { kind: 'tkb' }).
+ * props: appProperties (ví dụ { kind: 'tkb' }). dir: thư mục con bên trong `sub` ("TOÁN 8" hoặc "TOÁN 8/HKI"), tạo nếu chưa có.
  */
-export async function upload(sub, name, data, mime, props) {
+export async function upload(sub, name, data, mime, props, dir) {
   const f = await ensureFolders();
+  const parent = dir ? await subFolder(f[sub], dir) : f[sub];
   const u = new URL(DRIVE + '/files');
-  u.searchParams.set('q', `name='${q(name)}' and '${q(f[sub])}' in parents and trashed=false`);
+  u.searchParams.set('q', `name='${q(name)}' and '${q(parent)}' in parents and trashed=false`);
   u.searchParams.set('fields', 'files(id)');
   const old = (await (await api(u)).json()).files[0];
-  const meta = old ? { appProperties: props || {} } : { name, parents: [f[sub]], appProperties: props || {} };
+  const meta = old ? { appProperties: props || {} } : { name, parents: [parent], appProperties: props || {} };
   const body = new FormData();
   body.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
   body.append('file', new Blob([data], { type: mime || 'application/octet-stream' }));
@@ -216,6 +249,6 @@ export async function saveLesson(name, patch) {
     { name: String(name).normalize('NFC'), ...patch, updatedAt: fb.fs.serverTimestamp() }, { merge: true });
 }
 
-const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, DriveAuthError, SUB };
+const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, DriveAuthError, SUB };
 window.KHCloud = api_;
 init().catch((e) => { console.error(e); state = 'off'; emit(); });
