@@ -8,8 +8,7 @@ name: Deploy Firebase
 
 on:
   push:
-    # TẠM THỜI: deploy cả branch firebase-drive để test đăng nhập/Drive trước khi merge — xóa dòng này sau khi merge
-    branches: [main, minhmark123123/firebase-drive]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
