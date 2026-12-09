@@ -35,9 +35,9 @@
     if (/CÔNG\s*NG[HỆ]*Ệ?/i.test(s) || /\bcong\s*nghe\b/.test(noDia(s))) return 'Công nghệ';
     return '';
   }
-  /** Khối lớp (6–9) ghi sau tên môn / “lớp” / “khối”, ví dụ “TOÁN 8”, “Tin6”, “Lớp 9”. */
+  /** Khối lớp (6–9) ghi sau tên môn / “lớp” / “khối”, ví dụ “TOÁN 8”, “Tin6”, “Lớp 9”, “HĐTNHN 7”, “CÔNG NGHỆ 6” (kể cả gõ lệch “CÔNG NGỆ”). */
   function khoiOf(s) {
-    const m = noDia(s).match(/(?:^|[^a-z])(?:toan|tin(?:\s*hoc)?|lop|khoi|hdtn(?:hn)?|cong\s*nghe|cn)\s*[-_.]?\s*([6-9])(?![0-9])/);
+    const m = noDia(s).match(/(?:^|[^a-z])(?:toan|tin(?:\s*hoc)?|lop|khoi|hdtn[a-z]*|cong\s*ng[a-z]*|cn)\s*[-_.]?\s*([6-9])(?![0-9])/);
     return m ? +m[1] : null;
   }
 

@@ -59,11 +59,11 @@
     $('f-mon').innerHTML = MONS.map((x) => box(x, x)).join('');
     $('f-mon').onchange = render; $('f-khoi').onchange = render;
   }
-  /** Bộ lọc khối theo các khối có trong danh sách. */
+  /** Bộ lọc lớp (khối 6–9) theo các lớp có trong danh sách, cuối cùng là “Chưa rõ”; mặc định chọn hết. */
   function renderKhoi() {
     const cnt = {}; items.forEach((it) => { const k = khoiKey(it); cnt[k] = (cnt[k] || 0) + 1; });
     const ks = Object.keys(cnt).sort((a, b) => (a === '-' ? 99 : +a) - (b === '-' ? 99 : +b));
-    $('f-khoi').innerHTML = ks.map((k) => box(k, k === '-' ? 'Chưa rõ' : 'Khối ' + k, cnt[k])).join('');
+    $('f-khoi').innerHTML = ks.map((k) => box(k, k === '-' ? 'Chưa rõ' : 'Lớp ' + k, cnt[k])).join('');
     $('g-khoi').hidden = !ks.length;
   }
   function render() {
