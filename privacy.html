@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chính sách quyền riêng tư - Kế hoạch giảng dạy</title>
+<link rel="stylesheet" href="css/style.css?v=20261209a">
+<style>
+  .doc { max-width: 760px; margin: 0 auto; padding: 16px; line-height: 1.6; }
+  .doc h2 { margin-top: 1.6em; }
+  .doc ul { padding-left: 1.3em; }
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <nav class="topnav"><a href="./">Kế hoạch tuần</a><a href="thuvien.html">Thư viện bài dạy</a></nav>
+  <h1>Chính sách quyền riêng tư</h1>
+  <p>Cập nhật lần cuối: 09/12/2026</p>
+</header>
+<main class="doc">
+  <p>“Kế hoạch giảng dạy” là trang web giúp giáo viên lập kế hoạch giảng dạy theo tuần và xuất file .docx. Trang này giải thích trang thu thập và dùng dữ liệu nào khi bạn đăng nhập bằng Google.</p>
+
+  <h2>Thông tin tài khoản Google</h2>
+  <p>Khi đăng nhập, trang nhận từ Google tên, địa chỉ email, ảnh đại diện và mã định danh tài khoản. Các thông tin này chỉ dùng để nhận ra bạn khi quay lại và để gắn dữ liệu của bạn với đúng tài khoản. Trang không dùng chúng để quảng cáo.</p>
+
+  <h2>Quyền truy cập Google Drive</h2>
+  <p>Trang xin quyền <code>drive.file</code>. Đây là quyền hẹp: trang chỉ thấy và sửa được những file do chính trang tạo ra hoặc do bạn chọn mở bằng trang. Trang không đọc được các file khác trong Drive của bạn.</p>
+  <p>Trong Drive của bạn, trang tạo thư mục <b>KeHoachGiangDay</b> và lưu vào đó: giáo án, thời khóa biểu, kế hoạch giáo dục, slide bạn tải lên và các file kế hoạch tuần đã xuất. Những file này thuộc về bạn, nằm trong dung lượng Drive của bạn, và bạn có thể xem, chia sẻ hoặc xóa chúng trực tiếp trong Drive.</p>
+
+  <h2>Dữ liệu lưu trên Firebase (Firestore)</h2>
+  <p>Chỉ có thông tin nhỏ: tên giáo viên ghi trong thời khóa biểu, mã thư mục Drive, đường dẫn slide hoặc video, và ghi chú của từng bài. Dữ liệu này gắn với tài khoản của bạn và các quy tắc bảo mật chỉ cho chính bạn truy cập.</p>
+
+  <h2>Dữ liệu lưu trên trình duyệt</h2>
+  <p>Trang giữ một bản sao trong bộ nhớ của trình duyệt (IndexedDB và localStorage) để mở nhanh và dùng được khi mất mạng. Xóa dữ liệu duyệt web sẽ xóa bản sao này, còn bản trên Drive vẫn giữ nguyên.</p>
+
+  <h2>Chia sẻ dữ liệu</h2>
+  <p>Trang không bán, không cho thuê và không chia sẻ dữ liệu của bạn cho bên thứ ba. Dữ liệu chỉ đi qua các dịch vụ của Google (Đăng nhập Google, Google Drive, Firebase) để trang hoạt động.</p>
+
+  <h2>Quyền của bạn</h2>
+  <ul>
+    <li><b>Đăng xuất</b> bất cứ lúc nào bằng nút “Đăng xuất” trên trang.</li>
+    <li><b>Thu hồi quyền Drive</b> tại <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>.</li>
+    <li><b>Xóa dữ liệu</b>: xóa thư mục KeHoachGiangDay trong Drive của bạn. Muốn xóa cả dữ liệu trên Firestore, hãy liên hệ theo email hỗ trợ hiển thị trên màn hình cấp quyền của Google.</li>
+  </ul>
+
+  <h2>Thay đổi chính sách</h2>
+  <p>Khi có thay đổi, trang này sẽ được cập nhật cùng ngày cập nhật mới ở đầu trang.</p>
+</main>
+</div>
+</body>
+</html>

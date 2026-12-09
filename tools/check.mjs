@@ -3,8 +3,9 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = new URL('..', import.meta.url).pathname;
+const root = fileURLToPath(new URL('..', import.meta.url));
 const skip = new Set(['node_modules', '.git', '.firebase', 'vendor']);
 const files = [];
 (function walk(d) {
@@ -23,7 +24,7 @@ for (const f of files.filter((x) => /\.(m?js)$/.test(x))) {
 for (const f of files.filter((x) => /\.json$/.test(x))) {
   try { JSON.parse(readFileSync(f, 'utf8')); } catch (e) { fail(relative(root, f) + ': JSON lỗi: ' + e.message); }
 }
-for (const f of files.filter((x) => /\.html$/.test(x) && !x.includes('/tests/'))) {
+for (const f of files.filter((x) => /\.html$/.test(x) && !x.replaceAll('\\', '/').includes('/tests/'))) {
   const html = readFileSync(f, 'utf8');
   for (const [, ref] of html.matchAll(/(?:src|href)="([^"#:]+?)(?:\?[^"]*)?"/g)) {
     if (ref === './' || ref.startsWith('//')) continue;
