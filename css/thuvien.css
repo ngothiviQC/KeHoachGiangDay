@@ -1,0 +1,33 @@
+/* Thư viện bài dạy (thuvien.html) — tối ưu cho iPad ngang */
+.lib{display:grid;grid-template-columns:230px minmax(0,1fr);gap:14px;align-items:start}
+.lib .card{margin:0}
+.side{display:flex;flex-direction:column;gap:12px;position:sticky;top:10px}
+.side input[type=search]{width:100%;padding:8px 10px;font-size:15px}
+.side .grp{display:flex;flex-direction:column;gap:4px}.side label{display:flex;font-size:14px}
+.listbox{padding:6px 10px}
+#tbl{width:100%;border-collapse:collapse;font-size:14px}
+#tbl th,#tbl td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left}
+#tbl th{border-bottom:2px solid var(--ink);font-size:13px}
+#tbl .c{text-align:center;width:64px}
+#tbl tbody tr{cursor:pointer}#tbl tbody tr:hover{background:#f3f7fd}
+.yes{color:var(--ok);font-weight:700}.no{color:#bbb}
+.detail{grid-column:1/-1}
+.lib.open .side,.lib.open .listbox{display:none}
+.dhead{display:flex;gap:12px;align-items:center;margin-bottom:10px}.dhead h2{flex:1;margin:0;font-size:18px}
+.dbody{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+@media(max-width:900px){.lib{grid-template-columns:1fr}.side{position:static}.dbody{grid-template-columns:1fr}}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--ink)}
+.tabs button{font:inherit;border:1px solid transparent;border-bottom:0;background:none;padding:7px 16px;border-radius:8px 8px 0 0;color:var(--mute);cursor:pointer}
+.tabs button.act{border-color:var(--ink);color:var(--ink);font-weight:600;background:#fff;margin-bottom:-2px}
+.dview{min-height:60vh;max-height:75vh;overflow:auto;background:#e9edf2;border-radius:0 0 8px 8px;padding:10px}
+.dview iframe{width:100%;height:70vh;border:0;background:#fff}
+.dview .docx-wrapper{background:transparent!important;padding:0!important}
+.dright{display:flex;flex-direction:column;gap:10px}
+.att{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:8px;padding:10px}
+.att input,.att textarea{width:100%;padding:7px 9px;font:inherit;font-size:14px}
+.btn.sm{padding:5px 10px;font-size:13px;text-decoration:none;text-align:center}
+.present{position:fixed;inset:0;background:#111;z-index:50;display:flex;flex-direction:column}
+.present iframe{flex:1;border:0;background:#111;width:100%}
+.pdoc{position:absolute;inset:0 0 60px;overflow:auto;background:#e9edf2;padding:12px}
+.pbar{display:flex;gap:10px;justify-content:center;padding:10px;background:#111}
+.pbar .btn{background:#333;border:1px solid #666;color:#eee;text-decoration:none}

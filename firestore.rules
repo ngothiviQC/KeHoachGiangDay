@@ -1,0 +1,32 @@
+rules_version = '2';
+
+// Kế hoạch giảng dạy: mỗi giáo viên chỉ đọc / ghi dữ liệu của chính mình.
+// File (giáo án, slide, thời khóa biểu…) nằm trên Google Drive của giáo viên, Firestore chỉ giữ thông tin nhỏ:
+//   users/{uid}                  { ten?, drive?: { root, giaoan, nguon, slide, kehoach }, updatedAt }
+//   users/{uid}/lessons/{id}     { name, slideUrl?, slideFileId?, videoUrl?, note?, updatedAt }   (id = tên file giáo án đã mã hoá)
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function owner(uid) { return request.auth != null && request.auth.uid == uid; }
+    function str(v, max) { return v is string && v.size() <= max; }
+    function optStr(d, k, max) { return !(k in d) || str(d[k], max); }
+    function link(d, k) { return !(k in d) || (str(d[k], 2000) && (d[k] == '' || d[k].matches('https://.*'))); }
+
+    match /users/{uid} {
+      allow read, delete: if owner(uid);
+      allow create, update: if owner(uid)
+        && request.resource.data.keys().hasOnly(['ten', 'drive', 'updatedAt'])
+        && optStr(request.resource.data, 'ten', 120)
+        && (!('drive' in request.resource.data) || (request.resource.data.drive is map
+            && request.resource.data.drive.keys().hasOnly(['root', 'giaoan', 'nguon', 'slide', 'kehoach'])));
+
+      match /lessons/{id} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid) && id.size() <= 1500
+          && request.resource.data.keys().hasOnly(['name', 'slideUrl', 'slideFileId', 'videoUrl', 'note', 'updatedAt'])
+          && str(request.resource.data.name, 500)
+          && link(request.resource.data, 'slideUrl') && link(request.resource.data, 'videoUrl')
+          && optStr(request.resource.data, 'slideFileId', 200) && optStr(request.resource.data, 'note', 2000);
+      }
+    }
+  }
+}

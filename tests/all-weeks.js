@@ -19,4 +19,5 @@ const env = { JSZip, DOMParser, XMLSerializer }; const R = (...p) => fs.readFile
     console.log('tuần ' + String(w).padStart(2), '| tiết:', rows.length, '| tiết thiếu bài:', blanks, '| giáo án:', p.lessons.length, '| cảnh báo:', p.notes.length, '|', st);
   }
   console.log(bad ? bad + ' tuần LỖI' : 'Không tuần nào lỗi khi dựng file');
+  if (bad) process.exitCode = 1;
 })().catch((e) => { console.error(e); process.exit(1); });

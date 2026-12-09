@@ -173,11 +173,11 @@
       const nm = nfc(f.name);
       if (nm.startsWith('~$')) continue;
       if (!/\.docx$/i.test(nm)) { if (/\.doc$/i.test(nm)) skipped++; continue; }
-      if (kind === 'ppct') await idb.put('p:' + nm, { name: nm, buf: await readBuf(f) });
-      else await idb.put('f:' + nm, { name: nm, buf: await readBuf(f) });
+      await store((kind === 'ppct' ? 'p:' : 'f:') + nm, { name: nm, buf: await readBuf(f) });
       n++;
     }
     lastSkipped = skipped;
+    await flushUploads();
     await reload();
     if (!n) alert('Không tìm thấy file .docx nào trong lựa chọn của bạn.' + (skipped ? '\nFile .doc cũ cần mở bằng Word và Lưu thành .docx.' : ''));
   }
@@ -389,6 +389,7 @@
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'KHGH Tuần ' + week + '.docx';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       say(out, 'Đã tạo “KHGH Tuần ' + week + '.docx”.', 'ok');
+      lastBuilt = { week, data };
     } catch (e) {
       console.error(e); say(out, 'Lỗi: ' + (e && e.message ? e.message : e), 'err');
     } finally { btn.disabled = false; }
@@ -411,7 +412,115 @@
     } finally { btn.disabled = false; }
   }
 
-  // ---------------------------------------------------------- đăng nhập
+  // ---------------------------------------------------------- Google Drive + Firebase (js/cloud.js)
+  // Đã đăng nhập: file tải lên được lưu thêm vào Drive (thư mục KeHoachGiangDay/), IndexedDB chỉ còn là bản sao trên máy.
+  // Mở trang trên máy khác (iPad) → đồng bộ từ Drive về IndexedDB.
+  const C = () => window.KHCloud;
+  const cloudOn = () => { const c = C(); if (!c) return false; const s = c.status(); return s.state === 'in' && s.drive; };
+  const KIND = (key) => (key === 'tkb' ? 'tkb' : key.startsWith('p:') ? 'ppct' : 'giaoan');
+  const SUBOF = (key) => (KIND(key) === 'giaoan' ? 'giaoan' : 'nguon');
+  let pending = []; let lastBuilt = null; let syncing = false; let syncedUid = '';
+  /** Lưu file vào IndexedDB; đã đăng nhập thì xếp hàng đưa lên Drive (flushUploads). */
+  async function store(key, rec) {
+    await idb.put(key, rec);
+    if (cloudOn()) pending.push(key);
+  }
+  async function flushUploads() {
+    const keys = Array.from(new Set(pending)); pending = [];
+    if (!keys.length || !cloudOn()) return;
+    let n = 0; const fail = [];
+    for (const key of keys) {
+      const rec = await idb.get(key); if (!rec) continue;
+      cloudSay('Đang đưa lên Google Drive ' + (++n) + '/' + keys.length + '…');
+      try {
+        const f = await C().upload(SUBOF(key), rec.name, rec.buf, DOCX_MIME, { kind: KIND(key) });
+        rec.driveId = f.id; rec.mtime = f.modifiedTime; await idb.put(key, rec);
+      } catch (e) { console.error(e); fail.push(rec.name); if (e instanceof C().DriveAuthError) break; }
+    }
+    cloudSay(fail.length ? 'Chưa đưa được ' + fail.length + ' file lên Drive (' + fail.slice(0, 3).join(', ') + (fail.length > 3 ? '…' : '') + '). Bấm “Đồng bộ” để thử lại.' : 'Đã lưu ' + keys.length + ' file lên Google Drive.', fail.length ? 'err' : 'ok');
+  }
+  /** Đồng bộ Drive → máy này; file chỉ có trên máy (nạp trước khi đăng nhập) thì hỏi để đưa lên Drive. */
+  async function syncDrive(manual) {
+    if (syncing || !cloudOn()) return; syncing = true;
+    try {
+      cloudSay('Đang đồng bộ với Google Drive…');
+      const f = await C().ensureFolders();
+      const [ga, ng] = await Promise.all([C().list(f.giaoan), C().list(f.nguon)]);
+      const want = new Map();                                    // khóa IndexedDB -> file trên Drive
+      ga.filter((x) => /\.docx$/i.test(x.name)).forEach((x) => want.set('f:' + nfc(x.name), x));
+      ng.filter((x) => x.appProperties && x.appProperties.kind === 'ppct').forEach((x) => want.set('p:' + nfc(x.name), x));
+      const tk = ng.filter((x) => x.appProperties && x.appProperties.kind === 'tkb').sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime))[0];
+      if (tk) want.set('tkb', tk);
+      let got = 0; let gone = 0; const localOnly = [];
+      for (const k of await idb.keys()) {
+        const s = String(k); if (!(s.startsWith('f:') || s.startsWith('p:') || s === 'tkb')) continue;
+        const rec = await idb.get(k); const d = want.get(s);
+        if (rec && rec.driveId && (!d || d.id !== rec.driveId) && !(s === 'tkb' && d)) { await idb.del(k); gone++; }   // đã xoá trên Drive
+        else if (rec && !rec.driveId && !d) localOnly.push(s);
+      }
+      let i = 0;
+      for (const [k, d] of want) {
+        i++;
+        const rec = await idb.get(k);
+        if (rec && rec.driveId === d.id && rec.mtime === d.modifiedTime) continue;
+        cloudSay('Đang tải từ Google Drive ' + i + '/' + want.size + ': ' + d.name);
+        await idb.put(k, { name: nfc(d.name), buf: await C().download(d.id), driveId: d.id, mtime: d.modifiedTime });
+        infoCache.delete(nfc(d.name)); got++;
+      }
+      if (localOnly.length && confirm('Máy này có ' + localOnly.length + ' file (giáo án, thời khóa biểu, kế hoạch giáo dục) chưa có trên Google Drive.\nĐưa lên Drive để dùng được trên máy khác (iPad…)?')) {
+        pending = pending.concat(localOnly); await flushUploads();
+      } else cloudSay(got || gone || manual ? 'Đã đồng bộ: ' + got + ' file mới từ Drive' + (gone ? ', bỏ ' + gone + ' file đã xoá trên Drive' : '') + '.' : 'Dữ liệu đã khớp với Google Drive.', 'ok');
+      if (got || gone) await reload();
+    } catch (e) {
+      console.error(e); cloudSay(e.message, 'err');
+    } finally { syncing = false; renderCloud(); }
+  }
+  function cloudSay(msg, cls) { const el = $('acct-msg'); if (el) { el.textContent = msg || ''; el.className = 'acct-msg' + (cls ? ' ' + cls : ''); } }
+  function renderCloud() {
+    const c = C(); const s = c ? c.status() : { state: 'loading' };
+    const box = $('acct'); box.hidden = !c || s.state === 'off';
+    const show = (id, on) => { $(id).hidden = !on; };
+    $('acct-who').textContent = s.state === 'in' ? (s.user.name || s.user.email) : s.state === 'loading' ? 'Đang kết nối…' : 'Chưa đăng nhập: dữ liệu chỉ lưu trên máy này.';
+    show('btn-login', s.state === 'out');
+    show('btn-drive', s.state === 'in' && !s.drive);
+    show('btn-sync', s.state === 'in' && s.drive);
+    show('lnk-drive', s.state === 'in' && s.drive);
+    show('btn-logout', s.state === 'in');
+    show('btn-save-drive', s.state === 'in' && s.drive);
+    if (s.state === 'in' && !s.drive) cloudSay('Bấm “Kết nối Google Drive” để đồng bộ giáo án (quyền Drive hết hạn sau khoảng 1 giờ).');
+  }
+  async function onCloud() {
+    renderCloud();
+    const s = C().status();
+    if (s.state !== 'in') { syncedUid = ''; return; }
+    if (!$('in-ten').value) {
+      try { const p = await C().getProfile(); if (p.ten) { $('in-ten').value = p.ten; localStorage.setItem('kh.ten', p.ten); applyTeacher(); renderChecklist(); showWeek(); } } catch (e) { console.error(e); }
+    }
+    if (s.drive && syncedUid !== s.user.uid) { syncedUid = s.user.uid; $('lnk-drive').href = await C().folderLink().catch(() => '#'); syncDrive(false); }
+  }
+  const act = (fn) => async () => { try { await fn(); } catch (e) { console.error(e); cloudSay(e.message, 'err'); } };
+  function initCloud() {
+    document.addEventListener('kh-cloud', onCloud);
+    $('btn-login').onclick = act(() => C().signIn());
+    $('btn-drive').onclick = act(() => C().connectDrive());
+    $('btn-sync').onclick = act(() => syncDrive(true));
+    $('btn-logout').onclick = act(async () => { if (confirm('Đăng xuất? Dữ liệu đã tải về máy này vẫn giữ lại.')) await C().signOut(); });
+    let tm = 0;
+    $('in-ten').addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { if (C() && C().status().state === 'in') C().saveProfile({ ten: $('in-ten').value.trim() }).catch(console.error); }, 800); });
+    if (C()) onCloud();
+  }
+  async function saveToDrive() {
+    const out = $('st-export'); const btn = $('btn-save-drive');
+    try {
+      if (!cloudOn()) throw new Error('Chưa kết nối Google Drive.');
+      let data = lastBuilt && lastBuilt.week === week ? lastBuilt.data : null;
+      if (!data) { if (!gate(out)) return; btn.disabled = true; say(out, 'Đang tạo file…'); data = await buildCurrent(); }
+      btn.disabled = true; say(out, 'Đang lưu lên Google Drive…');
+      await C().upload('kehoach', 'KHGH Tuần ' + week + '.docx', data, DOCX_MIME, { kind: 'kehoach', tuan: String(week) });
+      say(out, 'Đã lưu “KHGH Tuần ' + week + '.docx” vào Google Drive (KeHoachGiangDay/kehoach).', 'ok');
+    } catch (e) { console.error(e); say(out, 'Lỗi: ' + e.message, 'err'); } finally { btn.disabled = false; }
+  }
+
   // ---------------------------------------------------------- khởi động
   async function init() {
     await idb.open();
@@ -435,8 +544,9 @@
       }
       if (!found.length) { alert('Không thấy file thời khóa biểu trong lựa chọn (cần file .docx có bảng sáng, bảng chiều, ô dạng “Môn – Giáo viên”).' + oldMsg(countOld(list))); return; }
       found.sort((a, b) => b.f.lastModified - a.f.lastModified);
-      await idb.put('tkb', { name: nfc(found[0].f.name), buf: found[0].buf });
+      await store('tkb', { name: nfc(found[0].f.name), buf: found[0].buf });
       loadNote = found.length > 1 ? 'Thư mục có ' + found.length + ' file thời khóa biểu; đang dùng file mới nhất: ' + nfc(found[0].f.name) + '.' : '';
+      await flushUploads();
       await reload();
     }
     async function pickPpct(files) {
@@ -444,11 +554,12 @@
       for (const f of list.filter(isDocx)) {
         try {
           const buf = await readBuf(f); const r = A.parsePPCT(await A.readTables(env, buf));
-          if (r.toan.length || r.hdtn.length || r.cn.length) { await idb.put('p:' + nfc(f.name), { name: nfc(f.name), buf }); ok++; } else skip++;
+          if (r.toan.length || r.hdtn.length || r.cn.length) { await store('p:' + nfc(f.name), { name: nfc(f.name), buf }); ok++; } else skip++;
         } catch (err) { skip++; }
       }
       if (!ok) { alert('Không thấy file kế hoạch giảng dạy (Phụ lục III) môn Toán, HĐTN hoặc Công nghệ trong lựa chọn.' + oldMsg(countOld(list))); return; }
       loadNote = 'Đã nhận ' + ok + ' file kế hoạch giảng dạy' + (skip ? '; bỏ qua ' + skip + ' file không phải kế hoạch (hoặc môn chưa hỗ trợ)' : '') + '.' + oldMsg(countOld(list));
+      await flushUploads();
       await reload();
     }
     $('in-tkb-f').onchange = (e) => pickTkb(e.target.files).then(() => { e.target.value = ''; });
@@ -458,14 +569,22 @@
     $('in-folder').onchange = (e) => addFiles(e.target.files, 'ga').then(() => { e.target.value = ''; });
     $('in-files').onchange = (e) => addFiles(e.target.files, 'ga').then(() => { e.target.value = ''; });
     $('btn-clear').onclick = async () => {
-      if (!confirm('Xoá tất cả dữ liệu bạn đã nạp (thời khóa biểu, kế hoạch giáo dục, giáo án) ?')) return;
-      for (const k of await idb.keys()) { const s = String(k); if (s.startsWith('f:') || s.startsWith('p:') || s === 'tkb' || s === 'template') await idb.del(k); }
+      const onDrive = cloudOn();
+      if (!confirm('Xoá tất cả dữ liệu bạn đã nạp (thời khóa biểu, kế hoạch giáo dục, giáo án)?' + (onDrive ? '\n\nCác file này trên Google Drive (thư mục KeHoachGiangDay) cũng được chuyển vào Thùng rác của Drive, khôi phục được trong 30 ngày.' : ''))) return;
+      for (const k of await idb.keys()) {
+        const s = String(k); if (!(s.startsWith('f:') || s.startsWith('p:') || s === 'tkb' || s === 'template')) continue;
+        const rec = await idb.get(k);
+        if (onDrive && rec && rec.driveId) { try { await window.KHCloud.trash(rec.driveId); } catch (e) { console.error(e); } }
+        await idb.del(k);
+      }
       localStorage.removeItem('kh.sample');
       lastSkipped = 0; await reload();
     };
     $('btn-reset').onclick = () => { if (confirm('Xoá phần đã chỉnh tay của tuần ' + week + ' và lập lại từ dữ liệu?')) { localStorage.removeItem(wkKey(week)); showWeek(); } };
     if (DATA.hienChinhSua || /nangcao/.test(location.search)) $('adv').hidden = false;
     $('btn-export').onclick = exportDocx;
+    $('btn-save-drive').onclick = saveToDrive;
+    initCloud();
     $('btn-preview').onclick = previewDocx;
   }
   init().catch((e) => { console.error(e); document.body.insertAdjacentHTML('afterbegin', '<p style="color:#c62828;padding:12px">Không khởi động được: ' + e.message + '</p>'); });

@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "description": "Xuất kế hoạch giảng dạy theo tuần (.docx)",
   "scripts": {
-    "test": "node tests/build-week.js 15 \"../Giáo án\" \"../Format kế hoạch giảng dạy.docx\" /tmp/khgh15.docx"
+    "check": "node tools/check.mjs",
+    "test": "node tests/all-weeks.js && node tests/auto-test.js",
+    "ci": "npm run check && npm test"
   },
   "repository": {
     "type": "git",
@@ -23,5 +25,8 @@
     "jsdom": "^31.0.1",
     "jszip": "^3.10.2"
   },
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  }
 }

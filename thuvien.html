@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thư viện bài dạy</title>
+<link rel="stylesheet" href="css/style.css?v=20261209a">
+<link rel="stylesheet" href="css/thuvien.css?v=20261209a">
+</head>
+<body>
+<div id="app">
+<header>
+  <nav class="topnav"><a href="./">Kế hoạch tuần</a><a class="act" href="thuvien.html">Thư viện bài dạy</a></nav>
+  <h1>Thư viện bài dạy</h1>
+  <p>Mỗi bài: giáo án (kế hoạch tuần) · slide (chiếu trên lớp) · video bài giảng.</p>
+  <div id="acct" class="acct" hidden>
+    <span id="acct-who" class="acct-who">Đang kết nối…</span>
+    <button class="btn" id="btn-login" type="button" hidden>Đăng nhập bằng Google</button>
+    <button class="btn" id="btn-drive" type="button" hidden>Kết nối Google Drive</button>
+    <button class="link" id="btn-logout" type="button" hidden>Đăng xuất</button>
+    <span id="acct-msg" class="acct-msg"></span>
+  </div>
+</header>
+<main class="lib">
+  <aside class="card side">
+    <input id="q" type="search" placeholder="Tìm bài, tiết…" autocomplete="off">
+    <div class="grp"><b>Môn</b><div id="f-mon"></div></div>
+    <div class="grp"><b>Còn thiếu</b>
+      <label><input type="checkbox" id="f-noslide"> Chưa có slide</label>
+      <label><input type="checkbox" id="f-novideo"> Chưa có video</label>
+    </div>
+    <p id="count" class="muted"></p>
+  </aside>
+  <section class="card listbox">
+    <table id="tbl"><thead><tr><th>Giáo án</th><th>Môn</th><th class="c">Slide</th><th class="c">Video</th></tr></thead><tbody></tbody></table>
+    <p id="empty" class="muted" hidden>Chưa có giáo án. Tải giáo án lên ở trang <a href="./">Kế hoạch tuần</a> (mục 1) hoặc đăng nhập để lấy từ Google Drive.</p>
+  </section>
+  <section class="card detail" id="detail" hidden>
+    <div class="dhead"><button class="btn ghost" id="d-close" type="button">‹ Danh sách</button><h2 id="d-title"></h2>
+      <button class="btn primary" id="d-present" type="button">▶ Chiếu</button></div>
+    <div class="dbody">
+      <div class="dleft"><div class="tabs"><button type="button" data-tab="ga" class="act">Giáo án</button><button type="button" data-tab="slide">Slide</button><button type="button" data-tab="video">Video</button></div>
+        <div id="d-view" class="dview"></div></div>
+      <div class="dright">
+        <div class="att"><b>Giáo án</b><span id="d-ga" class="muted"></span><a id="d-ga-open" class="btn ghost sm" target="_blank" rel="noopener" hidden>Mở trong Drive</a></div>
+        <div class="att"><b>Slide bài giảng</b>
+          <input id="d-slide" type="url" placeholder="Dán link Google Slides / Drive">
+          <div class="row"><label class="btn ghost sm" for="d-slide-file">Tải slide lên Drive</label><input id="d-slide-file" type="file" accept=".pdf,.ppt,.pptx,.key,application/pdf" hidden></div>
+        </div>
+        <div class="att"><b>Video bài giảng</b><input id="d-video" type="url" placeholder="Link YouTube (không công khai) / Drive"></div>
+        <div class="att"><b>Ghi chú</b><textarea id="d-note" rows="3"></textarea></div>
+        <button class="btn" id="d-save" type="button">Lưu</button><span id="d-msg" class="st"></span>
+      </div>
+    </div>
+  </section>
+</main>
+</div>
+
+<div id="present" class="present" hidden>
+  <iframe id="p-frame" title="Bài giảng" allow="autoplay; fullscreen" allowfullscreen></iframe>
+  <div class="pbar"><button class="btn" id="p-close" type="button">✕ Thoát</button>
+    <button class="btn" data-p="slide" type="button">Slide</button><button class="btn" data-p="ga" type="button">Giáo án</button><button class="btn" data-p="video" type="button">Video</button>
+    <a class="btn" id="p-open" target="_blank" rel="noopener">Mở bằng ứng dụng</a></div>
+  <div id="p-doc" class="pdoc" hidden></div>
+</div>
+
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/docx-preview.min.js"></script>
+<script src="js/plan.js?v=20261209a"></script>
+<script src="data/files.js?v=20261209a"></script>
+<script src="js/library.js?v=20261209a"></script>
+<script type="module" src="js/cloud.js?v=20261209a"></script>
+</body>
+</html>

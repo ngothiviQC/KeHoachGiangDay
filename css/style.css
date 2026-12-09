@@ -65,3 +65,10 @@ input[type=text],input[type=date],select,textarea{font:inherit;border:1px solid 
 .form .inl{display:flex;align-items:center;gap:12px}.form .inl select{width:90px}
 @media(max-width:620px){.uplrow{grid-template-columns:1fr 1fr}.uplrow .st{grid-column:1/-1}.form{grid-template-columns:1fr}}
 #btn-preview,#btn-export{font-size:15px;padding:10px 22px;min-width:190px;text-align:center;box-sizing:border-box}
+/* Thanh điều hướng + tài khoản Google (Firebase) */
+.topnav{display:flex;gap:6px;margin-bottom:10px}
+.topnav a{padding:5px 14px;border:1px solid var(--line);border-radius:16px;color:var(--ink);text-decoration:none;font-size:14px;background:#fff}
+.topnav a.act{background:var(--ink);color:#fff;border-color:var(--ink)}
+.acct{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:10px 0 0;padding:8px 12px;background:#fff;border:1px solid var(--line);border-radius:10px}
+.acct-who{font-weight:600}.acct .btn{padding:6px 12px;font-size:14px;text-decoration:none}
+.acct-msg{flex-basis:100%;font-size:13px;color:var(--mute)}.acct-msg:empty{display:none}.acct-msg.ok{color:var(--ok)}.acct-msg.err{color:var(--err)}
