@@ -8,6 +8,9 @@
   const P = window.KHPlan; const nfc = P.nfc;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const MONS = ['Toán', 'HĐTN', 'Công nghệ', 'Khác'];
+  const NO_LOP = 'Chưa rõ';
+  /** Lớp (khối 6-9) ghi sau tên môn trong tên file: "TOÁN 7 (...)", "CÔNG NGHỆ 6 (...)", "HĐTNHN 7 (...)". Không ghi thì '' . */
+  const lopOf = (name) => { const r = nfc(name).match(/(?:TOÁN|CÔNG\s*NG\S*|H[ĐD]TN\S*)\s*([6-9])(?!\d)/i); return r ? r[1] : ''; };
   const C = () => window.KHCloud;
   const signedIn = () => !!(C() && C().status().state === 'in');
 
@@ -33,7 +36,8 @@
     const own = await idbAll();
     const sample = localStorage.getItem('kh.sample') === '1' ? (window.KH_FILES || []).map(nfc) : [];
     const names = Array.from(new Set(sample.concat(Array.from(own.keys())))).sort((a, b) => a.localeCompare(b, 'vi'));
-    items = names.map((n) => { const i = P.parseName(n); return { name: n, mon: i.mon || 'Khác', weeks: i.weeks, tiets: i.tiets, rec: own.get(n) || null }; });
+    items = names.map((n) => { const i = P.parseName(n); return { name: n, mon: i.mon || 'Khác', lop: lopOf(n) || NO_LOP, weeks: i.weeks, tiets: i.tiets, rec: own.get(n) || null }; });
+    renderLopFilter();
     await loadMeta();
   }
   async function loadMeta() {
@@ -53,15 +57,23 @@
   function renderFilters() {
     $('f-mon').innerHTML = MONS.map((x) => '<label><input type="checkbox" value="' + esc(x) + '" checked> ' + esc(x) + '</label>').join('');
     $('f-mon').onchange = render;
+    $('f-lop').onchange = render;
+  }
+  /** Các lớp có trong danh sách giáo án (6, 7, ... rồi "Chưa rõ"), mặc định chọn hết. */
+  function renderLopFilter() {
+    const lops = Array.from(new Set(items.map((it) => it.lop))).sort((a, b) => (a === NO_LOP) - (b === NO_LOP) || a.localeCompare(b, 'vi', { numeric: true }));
+    $('f-lop').innerHTML = lops.map((x) => '<label><input type="checkbox" value="' + esc(x) + '" checked> ' + esc(x === NO_LOP ? x : 'Lớp ' + x) + '</label>').join('');
   }
   function render() {
     const q = nfc($('q').value).toLowerCase().trim();
     const mons = Array.from($('f-mon').querySelectorAll('input:checked')).map((i) => i.value);
+    const lopBoxes = $('f-lop').querySelectorAll('input');
+    const lops = Array.from($('f-lop').querySelectorAll('input:checked')).map((i) => i.value);
     const noS = $('f-noslide').checked; const noV = $('f-novideo').checked;
-    const rows = items.filter((it) => mons.includes(it.mon) && (!q || it.name.toLowerCase().includes(q)) && (!noS || !m(it).slideUrl) && (!noV || !m(it).videoUrl));
+    const rows = items.filter((it) => mons.includes(it.mon) && (!lopBoxes.length || lops.includes(it.lop)) && (!q || it.name.toLowerCase().includes(q)) && (!noS || !m(it).slideUrl) && (!noV || !m(it).videoUrl));
     $('tbl').tBodies[0].innerHTML = rows.map((it, i) => {
       const x = m(it);
-      return '<tr data-i="' + items.indexOf(it) + '"><td>' + esc(it.name.replace(/\.docx$/i, '')) + '</td><td>' + esc(it.mon) + '</td>' +
+      return '<tr data-i="' + items.indexOf(it) + '"><td>' + esc(it.name.replace(/\.docx$/i, '')) + '</td><td>' + esc(it.mon) + '</td><td>' + esc(it.lop === NO_LOP ? '' : it.lop) + '</td>' +
         '<td class="c ' + (x.slideUrl ? 'yes">✓' : 'no">—') + '</td><td class="c ' + (x.videoUrl ? 'yes">✓' : 'no">—') + '</td></tr>';
     }).join('');
     $('empty').hidden = items.length > 0;
