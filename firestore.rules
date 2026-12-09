@@ -4,6 +4,7 @@ rules_version = '2';
 // File (giáo án, slide, thời khóa biểu…) nằm trên Google Drive của giáo viên, Firestore chỉ giữ thông tin nhỏ:
 //   users/{uid}                  { ten?, drive?: { root, giaoan, nguon, slide, kehoach }, updatedAt }
 //   users/{uid}/lessons/{id}     { name, slideUrl?, slideFileId?, videoUrl?, note?, updatedAt }   (id = tên file giáo án đã mã hoá)
+//   users/{uid}/debug/drive      { text, n, ua, at }   báo cáo cấu trúc Drive (chẩn đoán)
 service cloud.firestore {
   match /databases/{database}/documents {
     function owner(uid) { return request.auth != null && request.auth.uid == uid; }
@@ -26,6 +27,15 @@ service cloud.firestore {
           && str(request.resource.data.name, 500)
           && link(request.resource.data, 'slideUrl') && link(request.resource.data, 'videoUrl')
           && optStr(request.resource.data, 'slideFileId', 200) && optStr(request.resource.data, 'note', 2000);
+      }
+
+      // Báo cáo chẩn đoán (nút “Gửi cấu trúc Drive”): tên file / thư mục, để người hỗ trợ xem bằng quyền quản trị project
+      match /debug/{id} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid) && id == 'drive'
+          && request.resource.data.keys().hasOnly(['text', 'n', 'ua', 'at'])
+          && str(request.resource.data.text, 900000) && request.resource.data.n is int
+          && optStr(request.resource.data, 'ua', 300);
       }
     }
   }

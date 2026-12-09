@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Thư viện bài dạy</title>
-<link rel="stylesheet" href="css/style.css?v=20261209a">
-<link rel="stylesheet" href="css/thuvien.css?v=20261209a">
+<link rel="stylesheet" href="css/style.css?v=20261209c">
+<link rel="stylesheet" href="css/thuvien.css?v=20261209c">
 </head>
 <body>
 <div id="app">
@@ -25,7 +25,7 @@
   <aside class="card side">
     <input id="q" type="search" placeholder="Tìm bài, tiết…" autocomplete="off">
     <div class="grp"><b>Môn</b><div id="f-mon"></div></div>
-    <div class="grp"><b>Lớp</b><div id="f-lop"></div></div>
+    <div class="grp" id="g-khoi" hidden><b>Lớp</b><div id="f-khoi"></div></div>
     <div class="grp"><b>Còn thiếu</b>
       <label><input type="checkbox" id="f-noslide"> Chưa có slide</label>
       <label><input type="checkbox" id="f-novideo"> Chưa có video</label>
@@ -33,7 +33,7 @@
     <p id="count" class="muted"></p>
   </aside>
   <section class="card listbox">
-    <table id="tbl"><thead><tr><th>Giáo án</th><th>Môn</th><th>Lớp</th><th class="c">Slide</th><th class="c">Video</th></tr></thead><tbody></tbody></table>
+    <table id="tbl"><thead><tr><th>Giáo án</th><th>Môn</th><th class="c">Lớp</th><th class="c">Slide</th><th class="c">Video</th></tr></thead><tbody></tbody></table>
     <p id="empty" class="muted" hidden>Chưa có giáo án. Tải giáo án lên ở trang <a href="./">Kế hoạch tuần</a> (mục 1) hoặc đăng nhập để lấy từ Google Drive.</p>
   </section>
   <section class="card detail" id="detail" hidden>
@@ -67,9 +67,9 @@
 
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/docx-preview.min.js"></script>
-<script src="js/plan.js?v=20261209a"></script>
-<script src="data/files.js?v=20261209a"></script>
-<script src="js/library.js?v=20261209a"></script>
-<script type="module" src="js/cloud.js?v=20261209a"></script>
+<script src="js/plan.js?v=20261209c"></script>
+<script src="data/files.js?v=20261209c"></script>
+<script src="js/library.js?v=20261209c"></script>
+<script type="module" src="js/cloud.js?v=20261209c"></script>
 </body>
 </html>

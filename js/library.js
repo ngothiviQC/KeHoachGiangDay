@@ -7,14 +7,11 @@
   const $ = (id) => document.getElementById(id);
   const P = window.KHPlan; const nfc = P.nfc;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const MONS = ['Toán', 'HĐTN', 'Công nghệ', 'Khác'];
-  const NO_LOP = 'Chưa rõ';
-  /** Lớp (khối 6-9) ghi sau tên môn trong tên file: "TOÁN 7 (...)", "CÔNG NGHỆ 6 (...)", "HĐTNHN 7 (...)". Không ghi thì '' . */
-  const lopOf = (name) => { const r = nfc(name).match(/(?:TOÁN|CÔNG\s*NG\S*|H[ĐD]TN\S*)\s*([6-9])(?!\d)/i); return r ? r[1] : ''; };
+  const MONS = ['Toán', 'Tin học', 'HĐTN', 'Công nghệ', 'Khác'];
   const C = () => window.KHCloud;
   const signedIn = () => !!(C() && C().status().state === 'in');
 
-  let items = [];          // [{name, mon, weeks, tiets, rec?}]
+  let items = [];          // [{name (khóa: “TOÁN 8/Bài 1.docx”), title, dir, mon, khoi, weeks, tiets, rec?}]
   let meta = new Map();    // lessonId -> {slideUrl, slideFileId, videoUrl, note}
   let cur = null; let tab = 'ga';
 
@@ -36,8 +33,10 @@
     const own = await idbAll();
     const sample = localStorage.getItem('kh.sample') === '1' ? (window.KH_FILES || []).map(nfc) : [];
     const names = Array.from(new Set(sample.concat(Array.from(own.keys())))).sort((a, b) => a.localeCompare(b, 'vi'));
-    items = names.map((n) => { const i = P.parseName(n); return { name: n, mon: i.mon || 'Khác', lop: lopOf(n) || NO_LOP, weeks: i.weeks, tiets: i.tiets, rec: own.get(n) || null }; });
-    renderLopFilter();
+    items = names.map((n) => { const i = P.parseName(n); return { name: n, title: i.name.replace(/\.docx$/i, ''), dir: i.dir, mon: i.mon || 'Khác', khoi: i.khoi, weeks: i.weeks, tiets: i.tiets, rec: own.get(n) || null }; });
+    const mi = (x) => MONS.indexOf(x.mon);
+    items.sort((a, b) => mi(a) - mi(b) || (a.khoi || 99) - (b.khoi || 99) || a.dir.localeCompare(b.dir, 'vi', { numeric: true }) || a.title.localeCompare(b.title, 'vi', { numeric: true }));
+    renderKhoi();
     await loadMeta();
   }
   async function loadMeta() {
@@ -54,26 +53,28 @@
   }
 
   // ------------------------------------------------------------ danh sách
+  const box = (v, lab, n) => '<label><input type="checkbox" value="' + esc(v) + '" checked> ' + esc(lab) + (n != null ? ' <span class="muted">(' + n + ')</span>' : '') + '</label>';
+  const khoiKey = (it) => (it.khoi ? String(it.khoi) : '-');
   function renderFilters() {
-    $('f-mon').innerHTML = MONS.map((x) => '<label><input type="checkbox" value="' + esc(x) + '" checked> ' + esc(x) + '</label>').join('');
-    $('f-mon').onchange = render;
-    $('f-lop').onchange = render;
+    $('f-mon').innerHTML = MONS.map((x) => box(x, x)).join('');
+    $('f-mon').onchange = render; $('f-khoi').onchange = render;
   }
-  /** Các lớp có trong danh sách giáo án (6, 7, ... rồi "Chưa rõ"), mặc định chọn hết. */
-  function renderLopFilter() {
-    const lops = Array.from(new Set(items.map((it) => it.lop))).sort((a, b) => (a === NO_LOP) - (b === NO_LOP) || a.localeCompare(b, 'vi', { numeric: true }));
-    $('f-lop').innerHTML = lops.map((x) => '<label><input type="checkbox" value="' + esc(x) + '" checked> ' + esc(x === NO_LOP ? x : 'Lớp ' + x) + '</label>').join('');
+  /** Bộ lọc lớp (khối 6–9) theo các lớp có trong danh sách, cuối cùng là “Chưa rõ”; mặc định chọn hết. */
+  function renderKhoi() {
+    const cnt = {}; items.forEach((it) => { const k = khoiKey(it); cnt[k] = (cnt[k] || 0) + 1; });
+    const ks = Object.keys(cnt).sort((a, b) => (a === '-' ? 99 : +a) - (b === '-' ? 99 : +b));
+    $('f-khoi').innerHTML = ks.map((k) => box(k, k === '-' ? 'Chưa rõ' : 'Lớp ' + k, cnt[k])).join('');
+    $('g-khoi').hidden = !ks.length;
   }
   function render() {
     const q = nfc($('q').value).toLowerCase().trim();
     const mons = Array.from($('f-mon').querySelectorAll('input:checked')).map((i) => i.value);
-    const lopBoxes = $('f-lop').querySelectorAll('input');
-    const lops = Array.from($('f-lop').querySelectorAll('input:checked')).map((i) => i.value);
+    const khois = Array.from($('f-khoi').querySelectorAll('input:checked')).map((i) => i.value);
     const noS = $('f-noslide').checked; const noV = $('f-novideo').checked;
-    const rows = items.filter((it) => mons.includes(it.mon) && (!lopBoxes.length || lops.includes(it.lop)) && (!q || it.name.toLowerCase().includes(q)) && (!noS || !m(it).slideUrl) && (!noV || !m(it).videoUrl));
+    const rows = items.filter((it) => mons.includes(it.mon) && khois.includes(khoiKey(it)) && (!q || it.name.toLowerCase().includes(q)) && (!noS || !m(it).slideUrl) && (!noV || !m(it).videoUrl));
     $('tbl').tBodies[0].innerHTML = rows.map((it, i) => {
       const x = m(it);
-      return '<tr data-i="' + items.indexOf(it) + '"><td>' + esc(it.name.replace(/\.docx$/i, '')) + '</td><td>' + esc(it.mon) + '</td><td>' + esc(it.lop === NO_LOP ? '' : it.lop) + '</td>' +
+      return '<tr data-i="' + items.indexOf(it) + '"><td>' + esc(it.title) + (it.dir ? '<div class="dir">' + esc(it.dir) + '</div>' : '') + '</td><td>' + esc(it.mon) + '</td><td class="c">' + (it.khoi || '') + '</td>' +
         '<td class="c ' + (x.slideUrl ? 'yes">✓' : 'no">—') + '</td><td class="c ' + (x.videoUrl ? 'yes">✓' : 'no">—') + '</td></tr>';
     }).join('');
     $('empty').hidden = items.length > 0;
@@ -84,7 +85,7 @@
   // ------------------------------------------------------------ chi tiết bài
   function open(it) {
     cur = it; const x = m(it);
-    $('d-title').textContent = it.name.replace(/\.docx$/i, '');
+    $('d-title').textContent = it.title + (it.khoi ? ' · ' + it.mon + ' ' + it.khoi : '');
     $('d-ga').textContent = it.rec && it.rec.driveId ? 'Đã lưu trên Google Drive' : it.rec ? 'Chỉ có trên máy này' : 'Dữ liệu mẫu';
     const ga = $('d-ga-open'); ga.hidden = !(it.rec && it.rec.driveId); if (!ga.hidden) ga.href = 'https://drive.google.com/file/d/' + it.rec.driveId + '/view';
     $('d-slide').value = x.slideUrl || ''; $('d-video').value = x.videoUrl || ''; $('d-note').value = x.note || '';

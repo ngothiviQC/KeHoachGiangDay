@@ -26,18 +26,38 @@
 
   const nums = (s) => (s || '').split(/[,;\s]+/).map(Number).filter((n) => n > 0);
 
-  /** Đọc thông tin từ tên file giáo án. */
+  const noDia = (s) => nfc(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+  /** Môn học từ một đoạn tên (tên file hoặc tên thư mục). */
+  function monOf(s) {
+    if (/TOÁN/i.test(s) || /\bTOAN\b/.test(s) || /(^|[\s_\-/])toan\s*[6-9]\b/i.test(s)) return 'Toán'; // file Toán có thể ghi “HĐTN” (hoạt động thực hành trải nghiệm) trong tên
+    if (/tin\s*học/i.test(s) || /(^|[\s_\-/])tin\s*(hoc)?\s*[6-9]?\s*($|[\s_\-/.])/i.test(noDia(s).replace(/thong tin/g, ''))) return 'Tin học';
+    if (/HĐTN/i.test(s) || /(^|[^a-z])hdtn/.test(noDia(s))) return 'HĐTN';
+    if (/CÔNG\s*NG[HỆ]*Ệ?/i.test(s) || /\bcong\s*nghe\b/.test(noDia(s))) return 'Công nghệ';
+    return '';
+  }
+  /** Khối lớp (6–9) ghi sau tên môn / “lớp” / “khối”, ví dụ “TOÁN 8”, “Tin6”, “Lớp 9”, “HĐTNHN 7”, “CÔNG NGHỆ 6” (kể cả gõ lệch “CÔNG NGỆ”). */
+  function khoiOf(s) {
+    const m = noDia(s).match(/(?:^|[^a-z])(?:toan|tin(?:\s*hoc)?|lop|khoi|hdtn[a-z]*|cong\s*ng[a-z]*|cn)\s*[-_.]?\s*([6-9])(?![0-9])/);
+    return m ? +m[1] : null;
+  }
+
+  /** Đọc thông tin từ tên file giáo án; có thể kèm thư mục (“TOÁN 8/Bài 1.docx”): môn, khối lấy từ thư mục trước. */
   function parseName(name) {
-    const n = base(name);
+    const full = nfc(name).replace(/\\/g, '/');
+    const n = base(full);
+    const dir = full.slice(0, full.length - n.length).replace(/\/+$/, '');
+    const dirs = dir ? dir.split('/').reverse() : [];      // thư mục gần file nhất trước
     let mon = '';
-    if (/TOÁN/i.test(n)) mon = 'Toán'; // file Toán có thể ghi “HĐTN” (hoạt động thực hành trải nghiệm) trong tên
-    else if (/HĐTN/i.test(n)) mon = 'HĐTN';
-    else if (/CÔNG\s*NG[HỆ]*Ệ?/i.test(n)) mon = 'Công nghệ';
+    for (const d of dirs) { if ((mon = monOf(d))) break; }
+    if (!mon) mon = monOf(n);
+    let khoi = null;
+    for (const d of dirs) { if ((khoi = khoiOf(d))) break; }
+    if (!khoi) khoi = khoiOf(n);
     const phan = /HÌNH\s*HỌC/i.test(n) ? 'Hình học' : (/ĐẠI\s*SỐ/i.test(n) ? 'Đại số' : '');
     const w = n.match(/(?:TUẦN|Tuần)\s*([\d,\s]+)/);
     const t = n.match(/Tiết\s*([\d,\s]+)/i);
     let tiets = t ? nums(t[1]) : [];
-    return { name: n, mon, phan, weeks: w ? nums(w[1]) : [], tiets };
+    return { name: n, dir, mon, khoi, phan, weeks: w ? nums(w[1]) : [], tiets };
   }
 
   const ROW_MON = { 'Toán': 'Toán', 'HĐTNHN': 'HĐTN', 'HĐTN': 'HĐTN', 'Công nghệ': 'Công nghệ' };
