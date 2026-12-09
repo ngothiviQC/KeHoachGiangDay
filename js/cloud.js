@@ -23,6 +23,7 @@ const TOKEN_KEY = 'kh.driveToken';
 let fb = null;            // { auth, fs, a, db, provider }
 let user = null;          // người dùng Firebase hiện tại
 let folders = null;       // { root, giaoan, nguon, slide, kehoach } (id thư mục trên Drive)
+let foldersPending = null; // lần ensureFolders đang chạy (dùng chung cho các lời gọi đồng thời)
 let state = 'loading';    // 'off' (chưa cấu hình) | 'loading' | 'out' | 'in'
 
 const emit = () => document.dispatchEvent(new CustomEvent('kh-cloud', { detail: status() }));
@@ -46,7 +47,7 @@ async function init() {
   provider.setCustomParameters({ prompt: 'select_account' });
   fb = { auth: authM, fs: fsM, a, db: fsM.getFirestore(app), provider };
   authM.onAuthStateChanged(a, (u) => {
-    user = u; folders = null;
+    user = u; folders = null; foldersPending = null;
     if (!u) localStorage.removeItem(TOKEN_KEY);
     state = u ? 'in' : 'out'; emit();
   });
@@ -141,8 +142,13 @@ async function makeFolder(name, parent) {
   return (await r.json()).id;
 }
 /** Thư mục KeHoachGiangDay/ và các thư mục con (tạo nếu chưa có); id lưu trong Firestore để dùng trên máy khác. */
-export async function ensureFolders() {
-  if (folders) return folders;
+export function ensureFolders() {
+  if (folders) return Promise.resolve(folders);
+  // Các lần gọi đồng thời dùng chung một lần tạo, để không tạo trùng thư mục KeHoachGiangDay trên Drive
+  if (!foldersPending) foldersPending = createFolders().finally(() => { foldersPending = null; });
+  return foldersPending;
+}
+async function createFolders() {
   const prof = await getProfile();
   if (prof.drive && prof.drive.root) {
     // kiểm tra thư mục còn (chưa bị xoá)
