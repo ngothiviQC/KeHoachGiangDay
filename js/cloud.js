@@ -73,12 +73,15 @@ const authMsg = (e) => (e && e.code === 'auth/popup-blocked' ? 'Trình duyệt c
 /** Đăng nhập Google + xin quyền drive.file (phải gọi từ một lần bấm nút). */
 export async function signIn() {
   if (!fb) throw new Error('Chưa cấu hình Firebase.');
+  // 'consent' luôn hiện màn hình cấp quyền, để người dùng thấy và tick ô Google Drive
+  fb.provider.setCustomParameters({ prompt: 'select_account consent' });
   try { keepToken(await fb.auth.signInWithPopup(fb.a, fb.provider)); } catch (e) { throw new Error(authMsg(e)); }
   emit();
 }
 /** Xin lại quyền Drive khi mã cũ hết hạn (phải gọi từ một lần bấm nút). */
 export async function connectDrive() {
   if (!fb || !fb.a.currentUser) return signIn();
+  fb.provider.setCustomParameters({ prompt: 'consent' });
   try { keepToken(await fb.auth.reauthenticateWithPopup(fb.a.currentUser, fb.provider)); } catch (e) { throw new Error(authMsg(e)); }
   emit();
 }
@@ -95,8 +98,13 @@ async function api(url, opt = {}) {
   const r = await fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + t } });
   if (r.status === 401) { localStorage.removeItem(TOKEN_KEY); emit(); throw new DriveAuthError('Phiên Google Drive đã hết hạn, cần kết nối lại.'); }
   if (!r.ok) {
-    let msg = r.status + '';
-    try { msg = (await r.json()).error.message || msg; } catch (e) { /* không có nội dung */ }
+    let msg = r.status + '', reason = '';
+    try { const j = (await r.json()).error; msg = j.message || msg; reason = (j.errors && j.errors[0] && j.errors[0].reason) || ''; } catch (e) { /* không có nội dung */ }
+    // Token không có quyền drive.file (người dùng bỏ tick ô Drive): bỏ token để hiện nút "Kết nối Google Drive"
+    if (r.status === 403 && (reason === 'insufficientPermissions' || /insufficient authentication scopes/i.test(msg))) {
+      localStorage.removeItem(TOKEN_KEY); emit();
+      throw new DriveAuthError('Chưa được cấp quyền Google Drive. Bấm “Kết nối Google Drive” và tick ô Drive ở màn hình cấp quyền.');
+    }
     throw new Error('Google Drive báo lỗi: ' + msg);
   }
   return r;
