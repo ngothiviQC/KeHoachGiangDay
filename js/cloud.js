@@ -249,6 +249,51 @@ export async function saveLesson(name, patch) {
     { name: String(name).normalize('NFC'), ...patch, updatedAt: fb.fs.serverTimestamp() }, { merge: true });
 }
 
-const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, DriveAuthError, SUB };
+// ------------------------------------------------------------------ chẩn đoán (nút “Gửi cấu trúc Drive”)
+const META_SCOPE = 'https://www.googleapis.com/auth/drive.metadata.readonly';
+/**
+ * Cây thư mục KeHoachGiangDay trên Drive, kể cả thư mục / file tạo bằng tay (drive.file không thấy được những thứ đó).
+ * Xin quyền chỉ đọc tên file (drive.metadata.readonly) MỘT LẦN cho lần bấm này; mã truy cập không được lưu lại.
+ * Trả về [{ path, folder, size, mine, id }].
+ */
+export async function scanDriveTree(limit = 5000) {
+  if (!fb || !fb.a.currentUser) throw new Error('Chưa đăng nhập.');
+  const p = new fb.auth.GoogleAuthProvider(); p.addScope(META_SCOPE); p.setCustomParameters({ prompt: 'consent' });
+  let t;
+  try { t = fb.auth.GoogleAuthProvider.credentialFromResult(await fb.auth.reauthenticateWithPopup(fb.a.currentUser, p)).accessToken; } catch (e) { throw new Error(authMsg(e)); }
+  const get = async (qs) => {
+    const out = []; let page = '';
+    do {
+      const u = new URL(DRIVE + '/files');
+      u.searchParams.set('q', qs); u.searchParams.set('pageSize', '1000');
+      u.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,size,ownedByMe)');
+      if (page) u.searchParams.set('pageToken', page);
+      const r = await fetch(u, { headers: { Authorization: 'Bearer ' + t } });
+      if (!r.ok) throw new Error('Google Drive báo lỗi ' + r.status + ' khi đọc cấu trúc (có thể chưa tick ô quyền xem tên file).');
+      const j = await r.json(); out.push(...j.files); page = j.nextPageToken || '';
+    } while (page);
+    return out;
+  };
+  const out = [];
+  const walk = async (f, path, depth) => {
+    if (out.length >= limit) return;
+    const folder = f.mimeType === FOLDER;
+    out.push({ path, folder, size: +f.size || 0, mine: !!f.ownedByMe, id: f.id });
+    if (!folder || depth > 6) return;
+    for (const c of (await get(`'${q(f.id)}' in parents and trashed=false`)).sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))) await walk(c, path + '/' + c.name.normalize('NFC'), depth + 1);
+  };
+  const roots = await get(`name='${ROOT_NAME}' and mimeType='${FOLDER}' and trashed=false`);
+  for (const r of roots) await walk(r, ROOT_NAME + (roots.length > 1 ? ' [' + r.id.slice(-6) + ']' : ''), 0);
+  if (!roots.length) for (const f of await get(`'root' in parents and mimeType='${FOLDER}' and trashed=false`)) out.push({ path: '(gốc My Drive)/' + f.name, folder: true, size: 0, mine: !!f.ownedByMe, id: f.id });
+  return out;
+}
+/** Ghi báo cáo chẩn đoán vào Firestore: users/{uid}/debug/drive (ghi đè lần trước). */
+export async function saveDebug(text, n) {
+  need();
+  await fb.fs.setDoc(fb.fs.doc(fb.db, 'users', user.uid, 'debug', 'drive'),
+    { text: String(text).slice(0, 900000), n: n || 0, ua: navigator.userAgent.slice(0, 300), at: fb.fs.serverTimestamp() });
+}
+
+const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, scanDriveTree, saveDebug, DriveAuthError, SUB };
 window.KHCloud = api_;
 init().catch((e) => { console.error(e); state = 'off'; emit(); });

@@ -516,6 +516,26 @@
       console.error(e); cloudSay(e.message, 'err');
     } finally { syncing = false; renderCloud(); }
   }
+  /** Chẩn đoán: cấu trúc KeHoachGiangDay trên Drive (kể cả phần tạo bằng tay) + trang thấy / không thấy + môn, khối trang hiểu → Firestore. */
+  async function sendDebug() {
+    if (!confirm('Gửi danh sách TÊN thư mục và file trong thư mục KeHoachGiangDay trên Drive để người hỗ trợ xem (không gửi nội dung file).\n\nGoogle sẽ hỏi thêm quyền “xem tên file trên Drive” cho riêng lần này; nếu thấy cảnh báo “ứng dụng chưa được xác minh” thì bấm Nâng cao → Đi tới trang.')) return;
+    cloudSay('Đang đọc cấu trúc Google Drive…');
+    const tree = await C().scanDriveTree();
+    const seen = new Set(); let known = false;       // file trang thấy được bằng quyền drive.file
+    if (cloudOn()) { try { const f = await C().ensureFolders(); (await C().listTree(f.root)).forEach((x) => seen.add(x.id)); known = true; } catch (e) { console.error(e); } }
+    const lines = ['== Drive: ' + tree.length + ' mục (✓ = trang đọc được, ✗ = tạo bằng tay, trang không thấy' + (known ? '' : '; chưa kết nối Drive nên chưa biết: ?') + ') =='];
+    tree.forEach((x) => {
+      if (x.folder) { lines.push('📁 ' + x.path + (x.mine ? '' : '  (của người khác)')); return; }
+      let l = (!known ? '? ' : seen.has(x.id) ? '✓ ' : '✗ ') + x.path + '  ' + Math.round(x.size / 1024) + 'KB';
+      if (/\.docx?$/i.test(x.path)) { const i = P.parseName(x.path.replace(/^[^/]*\/(giaoan\/)?/, '')); l += '  → ' + (i.mon || 'chưa rõ môn') + ', khối ' + (i.khoi || 'chưa rõ'); }
+      lines.push(l);
+    });
+    const keys = (await idb.keys()).map(String).filter((k) => /^(f:|p:|tkb$)/.test(k));
+    lines.push('', '== Trên máy này: ' + keys.length + ' file ==');
+    keys.forEach((k) => { const i = P.parseName(k.replace(/^f:/, '')); lines.push(k + (k.startsWith('f:') ? '  → ' + (i.mon || 'chưa rõ môn') + ', khối ' + (i.khoi || 'chưa rõ') : '')); });
+    await C().saveDebug(lines.join('\n'), tree.length);
+    cloudSay('Đã gửi cấu trúc Drive (' + tree.length + ' mục). Cảm ơn bạn!', 'ok');
+  }
   function cloudSay(msg, cls) { const el = $('acct-msg'); if (el) { el.textContent = msg || ''; el.className = 'acct-msg' + (cls ? ' ' + cls : ''); } }
   function renderCloud() {
     const c = C(); const s = c ? c.status() : { state: 'loading' };
@@ -527,6 +547,7 @@
     show('btn-sync', s.state === 'in' && s.drive);
     show('lnk-drive', s.state === 'in' && s.drive);
     show('btn-logout', s.state === 'in');
+    show('btn-debug', s.state === 'in');
     show('btn-save-drive', s.state === 'in' && s.drive);
     if (s.state === 'in' && !s.drive) cloudSay('Bấm “Kết nối Google Drive” để đồng bộ giáo án (quyền Drive hết hạn sau khoảng 1 giờ).');
   }
@@ -545,6 +566,7 @@
     $('btn-login').onclick = act(() => C().signIn());
     $('btn-drive').onclick = act(() => C().connectDrive());
     $('btn-sync').onclick = act(() => syncDrive(true));
+    $('btn-debug').onclick = act(sendDebug);
     $('btn-logout').onclick = act(async () => { if (confirm('Đăng xuất? Dữ liệu đã tải về máy này vẫn giữ lại.')) await C().signOut(); });
     let tm = 0;
     $('in-ten').addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { if (C() && C().status().state === 'in') C().saveProfile({ ten: $('in-ten').value.trim() }).catch(console.error); }, 800); });
