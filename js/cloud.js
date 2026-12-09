@@ -1,0 +1,207 @@
+// cloud.js - Firebase (gói Spark, miễn phí) + Google Drive của giáo viên.
+//
+//  • Firebase Authentication: đăng nhập bằng Google, xin thêm quyền drive.file
+//    (trang chỉ thấy file nó tự tạo trên Drive; không đọc được phần còn lại của Drive).
+//  • Google Drive: giáo án, thời khóa biểu, kế hoạch giáo dục, slide, file kế hoạch tuần
+//    nằm trong thư mục "KeHoachGiangDay/" trên Drive của người đăng nhập (tính vào dung lượng của họ).
+//  • Firestore: hồ sơ (users/{uid}) và thông tin thêm của từng bài dạy (users/{uid}/lessons/{id}: slide, video).
+//
+// Thiếu js/firebase-config.js (chạy trên máy, GitHub Pages) → các chức năng đám mây ẩn đi, trang vẫn chạy như cũ.
+// Module ES: gắn API vào window.KHCloud và phát sự kiện 'kh-cloud' trên document mỗi khi trạng thái thay đổi.
+
+const V = '12.6.0';
+const SDK = `https://www.gstatic.com/firebasejs/${V}`;
+const DRIVE = 'https://www.googleapis.com/drive/v3';
+const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
+const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const FOLDER = 'application/vnd.google-apps.folder';
+const ROOT_NAME = 'KeHoachGiangDay';
+// Thư mục con trên Drive: giáo án | nguồn (thời khóa biểu, kế hoạch giáo dục) | slide | kế hoạch tuần đã xuất
+export const SUB = { giaoan: 'giaoan', nguon: 'nguon', slide: 'slide', kehoach: 'kehoach' };
+const TOKEN_KEY = 'kh.driveToken';
+
+let fb = null;            // { auth, fs, a, db, provider }
+let user = null;          // người dùng Firebase hiện tại
+let folders = null;       // { root, giaoan, nguon, slide, kehoach } (id thư mục trên Drive)
+let state = 'loading';    // 'off' (chưa cấu hình) | 'loading' | 'out' | 'in'
+
+const emit = () => document.dispatchEvent(new CustomEvent('kh-cloud', { detail: status() }));
+export const status = () => ({ state, user: user && { uid: user.uid, name: user.displayName || '', email: user.email || '' }, drive: !!token() });
+
+// ------------------------------------------------------------------ khởi động
+async function init() {
+  let cfg = null;
+  try { cfg = (await import('./firebase-config.js')).firebaseConfig; } catch (e) { cfg = null; }
+  if (!cfg || !cfg.apiKey) { state = 'off'; emit(); return; }
+  const [appM, authM, fsM] = await Promise.all([
+    import(`${SDK}/firebase-app.js`), import(`${SDK}/firebase-auth.js`), import(`${SDK}/firebase-firestore.js`),
+  ]);
+  const app = appM.initializeApp(cfg);
+  const a = authM.initializeAuth(app, {
+    persistence: [authM.indexedDBLocalPersistence, authM.browserLocalPersistence],
+    popupRedirectResolver: authM.browserPopupRedirectResolver,
+  });
+  const provider = new authM.GoogleAuthProvider();
+  provider.addScope(SCOPE);
+  provider.setCustomParameters({ prompt: 'select_account' });
+  fb = { auth: authM, fs: fsM, a, db: fsM.getFirestore(app), provider };
+  authM.onAuthStateChanged(a, (u) => {
+    user = u; folders = null;
+    if (!u) localStorage.removeItem(TOKEN_KEY);
+    state = u ? 'in' : 'out'; emit();
+  });
+}
+
+// ------------------------------------------------------------------ đăng nhập / quyền Drive
+function token() {
+  try {
+    const t = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null');
+    return t && t.uid === (user && user.uid) && t.exp > Date.now() ? t.token : null;
+  } catch (e) { return null; }
+}
+function keepToken(result) {
+  const cred = fb.auth.GoogleAuthProvider.credentialFromResult(result);
+  if (!cred || !cred.accessToken) throw new Error('Google không trả về quyền truy cập Drive.');
+  // Mã truy cập của Google dùng được ~1 giờ; giữ 55 phút cho an toàn
+  localStorage.setItem(TOKEN_KEY, JSON.stringify({ uid: result.user.uid, token: cred.accessToken, exp: Date.now() + 55 * 60e3 }));
+}
+const authMsg = (e) => (e && e.code === 'auth/popup-blocked' ? 'Trình duyệt chặn cửa sổ đăng nhập. Hãy cho phép cửa sổ bật lên rồi thử lại.'
+  : e && (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') ? 'Bạn đã đóng cửa sổ đăng nhập.'
+  : e && e.code === 'auth/network-request-failed' ? 'Không có kết nối mạng.'
+  : 'Không đăng nhập được: ' + ((e && e.message) || e));
+
+/** Đăng nhập Google + xin quyền drive.file (phải gọi từ một lần bấm nút). */
+export async function signIn() {
+  if (!fb) throw new Error('Chưa cấu hình Firebase.');
+  try { keepToken(await fb.auth.signInWithPopup(fb.a, fb.provider)); } catch (e) { throw new Error(authMsg(e)); }
+  emit();
+}
+/** Xin lại quyền Drive khi mã cũ hết hạn (phải gọi từ một lần bấm nút). */
+export async function connectDrive() {
+  if (!fb || !fb.a.currentUser) return signIn();
+  try { keepToken(await fb.auth.reauthenticateWithPopup(fb.a.currentUser, fb.provider)); } catch (e) { throw new Error(authMsg(e)); }
+  emit();
+}
+export async function signOut() {
+  localStorage.removeItem(TOKEN_KEY);
+  if (fb) await fb.auth.signOut(fb.a);
+}
+
+// ------------------------------------------------------------------ Google Drive (REST)
+export class DriveAuthError extends Error {}
+async function api(url, opt = {}) {
+  const t = token();
+  if (!t) throw new DriveAuthError('Cần kết nối lại Google Drive.');
+  const r = await fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + t } });
+  if (r.status === 401) { localStorage.removeItem(TOKEN_KEY); emit(); throw new DriveAuthError('Phiên Google Drive đã hết hạn, cần kết nối lại.'); }
+  if (!r.ok) {
+    let msg = r.status + '';
+    try { msg = (await r.json()).error.message || msg; } catch (e) { /* không có nội dung */ }
+    throw new Error('Google Drive báo lỗi: ' + msg);
+  }
+  return r;
+}
+const q = (s) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+const FIELDS = 'id,name,mimeType,modifiedTime,size,webViewLink,appProperties';
+
+/** Liệt kê file (không gồm thư mục) trong một thư mục. */
+export async function list(folderId) {
+  const out = []; let page = '';
+  do {
+    const u = new URL(DRIVE + '/files');
+    u.searchParams.set('q', `'${q(folderId)}' in parents and trashed=false and mimeType!='${FOLDER}'`);
+    u.searchParams.set('fields', `nextPageToken,files(${FIELDS})`);
+    u.searchParams.set('pageSize', '1000');
+    if (page) u.searchParams.set('pageToken', page);
+    const j = await (await api(u)).json();
+    out.push(...j.files); page = j.nextPageToken || '';
+  } while (page);
+  return out;
+}
+async function findFolder(name, parent) {
+  const u = new URL(DRIVE + '/files');
+  u.searchParams.set('q', `name='${q(name)}' and mimeType='${FOLDER}' and '${q(parent)}' in parents and trashed=false`);
+  u.searchParams.set('fields', 'files(id)');
+  const j = await (await api(u)).json();
+  return j.files[0] ? j.files[0].id : null;
+}
+async function makeFolder(name, parent) {
+  const r = await api(DRIVE + '/files?fields=id', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }),
+  });
+  return (await r.json()).id;
+}
+/** Thư mục KeHoachGiangDay/ và các thư mục con (tạo nếu chưa có); id lưu trong Firestore để dùng trên máy khác. */
+export async function ensureFolders() {
+  if (folders) return folders;
+  const prof = await getProfile();
+  if (prof.drive && prof.drive.root) {
+    // kiểm tra thư mục còn (chưa bị xoá)
+    try {
+      const j = await (await api(`${DRIVE}/files/${prof.drive.root}?fields=id,trashed`)).json();
+      if (!j.trashed && Object.keys(SUB).every((k) => prof.drive[k])) { folders = prof.drive; return folders; }
+    } catch (e) { if (e instanceof DriveAuthError) throw e; }
+  }
+  const root = (await findFolder(ROOT_NAME, 'root')) || (await makeFolder(ROOT_NAME, 'root'));
+  const f = { root };
+  for (const k of Object.keys(SUB)) f[k] = (await findFolder(SUB[k], root)) || (await makeFolder(SUB[k], root));
+  await saveProfile({ drive: f });
+  folders = f; return f;
+}
+/** Tải nội dung file về (ArrayBuffer). */
+export async function download(id) {
+  return (await api(`${DRIVE}/files/${encodeURIComponent(id)}?alt=media`)).arrayBuffer();
+}
+/**
+ * Tải file lên thư mục `sub`. Trùng tên trong thư mục → ghi đè (giữ nguyên id, Drive lưu phiên bản cũ).
+ * props: appProperties (ví dụ { kind: 'tkb' }).
+ */
+export async function upload(sub, name, data, mime, props) {
+  const f = await ensureFolders();
+  const u = new URL(DRIVE + '/files');
+  u.searchParams.set('q', `name='${q(name)}' and '${q(f[sub])}' in parents and trashed=false`);
+  u.searchParams.set('fields', 'files(id)');
+  const old = (await (await api(u)).json()).files[0];
+  const meta = old ? { appProperties: props || {} } : { name, parents: [f[sub]], appProperties: props || {} };
+  const body = new FormData();
+  body.append('metadata', new Blob([JSON.stringify(meta)], { type: 'application/json' }));
+  body.append('file', new Blob([data], { type: mime || 'application/octet-stream' }));
+  const url = old ? `${UPLOAD}/files/${old.id}?uploadType=multipart&fields=${FIELDS}` : `${UPLOAD}/files?uploadType=multipart&fields=${FIELDS}`;
+  return (await api(url, { method: old ? 'PATCH' : 'POST', body })).json();
+}
+/** Chuyển file vào Thùng rác của Drive (khôi phục được trong 30 ngày). */
+export async function trash(id) {
+  await api(`${DRIVE}/files/${encodeURIComponent(id)}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }),
+  });
+}
+export const folderLink = async () => 'https://drive.google.com/drive/folders/' + (await ensureFolders()).root;
+
+// ------------------------------------------------------------------ Firestore
+const need = () => { if (!fb || !user) throw new Error('Chưa đăng nhập.'); };
+export async function getProfile() {
+  need();
+  const s = await fb.fs.getDoc(fb.fs.doc(fb.db, 'users', user.uid));
+  return s.exists() ? s.data() : {};
+}
+export async function saveProfile(patch) {
+  need();
+  await fb.fs.setDoc(fb.fs.doc(fb.db, 'users', user.uid), { ...patch, updatedAt: fb.fs.serverTimestamp() }, { merge: true });
+}
+/** Mã bài dạy từ tên file giáo án (Firestore không nhận "/" trong id). */
+export const lessonId = (name) => encodeURIComponent(String(name).normalize('NFC')).replace(/\./g, '%2E').slice(0, 1400);
+export async function listLessons() {
+  need();
+  const snap = await fb.fs.getDocs(fb.fs.collection(fb.db, 'users', user.uid, 'lessons'));
+  const m = new Map(); snap.forEach((d) => m.set(d.id, d.data())); return m;
+}
+export async function saveLesson(name, patch) {
+  need();
+  await fb.fs.setDoc(fb.fs.doc(fb.db, 'users', user.uid, 'lessons', lessonId(name)),
+    { name: String(name).normalize('NFC'), ...patch, updatedAt: fb.fs.serverTimestamp() }, { merge: true });
+}
+
+const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, DriveAuthError, SUB };
+window.KHCloud = api_;
+init().catch((e) => { console.error(e); state = 'off'; emit(); });

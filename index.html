@@ -4,14 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kế hoạch giảng dạy theo tuần</title>
-<link rel="stylesheet" href="css/style.css?v=20261207f">
+<link rel="stylesheet" href="css/style.css?v=20261209a">
 </head>
 <body>
 
 <div id="app">
 <header>
+  <nav class="topnav"><a class="act" href="./">Kế hoạch tuần</a><a href="thuvien.html">Thư viện bài dạy</a></nav>
   <h1>Kế hoạch giảng dạy theo tuần</h1>
   <p>Tải lên dữ liệu → điền tên giáo viên → xem trước → xuất file Word.</p>
+  <div id="acct" class="acct" hidden>
+    <span id="acct-who" class="acct-who">Đang kết nối…</span>
+    <button class="btn" id="btn-login" type="button" hidden>Đăng nhập bằng Google</button>
+    <button class="btn" id="btn-drive" type="button" hidden>Kết nối Google Drive</button>
+    <button class="btn ghost" id="btn-sync" type="button" hidden>Đồng bộ</button>
+    <a class="btn ghost" id="lnk-drive" href="#" target="_blank" rel="noopener" hidden>Mở thư mục trên Drive</a>
+    <button class="link" id="btn-logout" type="button" hidden>Đăng xuất</button>
+    <span id="acct-msg" class="acct-msg"></span>
+  </div>
 </header>
 <main>
 
@@ -57,6 +67,7 @@
   <h2>3. Xem trước và xuất file</h2>
   <button class="btn" id="btn-preview" type="button">Xem trước kế hoạch</button>
   <button class="btn primary" id="btn-export" type="button">Xuất file Word</button>
+  <button class="btn ghost" id="btn-save-drive" type="button" hidden>Lưu vào Google Drive</button>
   <span id="st-export" class="status"></span>
 </section>
 
@@ -65,16 +76,17 @@
   <div id="preview" class="preview"></div>
 </section>
 </main>
-<footer>File xuất ra được tạo ngay trên máy bạn; dữ liệu bạn tải lên không gửi đi đâu.</footer>
+<footer>File Word được tạo ngay trên máy bạn. Khi đăng nhập Google, giáo án và các file bạn tải lên được lưu vào Google Drive của chính bạn (thư mục KeHoachGiangDay).</footer>
 </div>
 
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/docx-preview.min.js"></script>
-<script src="js/builder.js?v=20261207f"></script>
-<script src="js/plan.js?v=20261207f"></script>
-<script src="js/auto.js?v=20261207f"></script>
-<script src="data/lich.js?v=20261207f"></script>
-<script src="data/files.js?v=20261207f"></script>
-<script src="js/app.js?v=20261207f"></script>
+<script src="js/builder.js?v=20261209a"></script>
+<script src="js/plan.js?v=20261209a"></script>
+<script src="js/auto.js?v=20261209a"></script>
+<script src="data/lich.js?v=20261209a"></script>
+<script src="data/files.js?v=20261209a"></script>
+<script src="js/app.js?v=20261209a"></script>
+<script type="module" src="js/cloud.js?v=20261209a"></script>
 </body>
 </html>

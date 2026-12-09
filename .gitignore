@@ -2,3 +2,9 @@ node_modules/
 .claude/
 *.doc
 !data/**/*.docx
+
+# Cấu hình Firebase sinh ra (lấy từ GitHub Secrets khi deploy)
+js/firebase-config.js
+.firebase/
+*-debug.log
+.DS_Store

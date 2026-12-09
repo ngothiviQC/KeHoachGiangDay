@@ -1,0 +1,83 @@
+# Deploy lên Firebase Hosting + Firestore Rules khi push lên main (sau khi kiểm tra đạt). Giống ToanCungEm.
+# Web tĩnh ở thư mục gốc repo, không cần build; firebase.json bỏ qua tests/, tools/, docs/ và file bắt đầu bằng dấu chấm.
+# Secrets cần tạo: Settings → Secrets and variables → Actions → New repository secret (xem docs/firebase.md)
+#   FIREBASE_API_KEY, FIREBASE_AUTH_DOMAIN, FIREBASE_PROJECT_ID, FIREBASE_STORAGE_BUCKET,
+#   FIREBASE_MESSAGING_SENDER_ID, FIREBASE_APP_ID      cấu hình web (firebase apps:sdkconfig WEB)
+#   FIREBASE_SERVICE_ACCOUNT                            nội dung file JSON khóa service account
+name: Deploy Firebase
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Chặn deploy nếu kiểm tra lỗi (phòng khi ai đó push thẳng lên main)
+  test:
+    name: Kiểm tra
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Sinh js/firebase-config.js từ secrets
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_AUTH_DOMAIN: ${{ secrets.FIREBASE_AUTH_DOMAIN }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.FIREBASE_MESSAGING_SENDER_ID }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+        run: |
+          node -e '
+            const e = process.env;
+            const cfg = {
+              apiKey: e.FIREBASE_API_KEY, authDomain: e.FIREBASE_AUTH_DOMAIN, projectId: e.FIREBASE_PROJECT_ID,
+              storageBucket: e.FIREBASE_STORAGE_BUCKET, messagingSenderId: e.FIREBASE_MESSAGING_SENDER_ID, appId: e.FIREBASE_APP_ID,
+            };
+            const missing = Object.entries(cfg).filter(([k, v]) => !v && k !== "storageBucket").map(([k]) => k);
+            if (missing.length) { console.error("Thiếu secret: " + missing.join(", ")); process.exit(1); }
+            require("fs").writeFileSync("js/firebase-config.js",
+              "// Sinh tự động bởi GitHub Actions — không sửa tay\nexport const firebaseConfig = " + JSON.stringify(cfg, null, 2) + ";\n");
+          '
+
+      - name: Ghi khóa service account
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          test -n "$FIREBASE_SERVICE_ACCOUNT" || { echo "Thiếu secret FIREBASE_SERVICE_ACCOUNT"; exit 1; }
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+
+      - name: Deploy Hosting + Firestore rules
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@15 deploy --only hosting,firestore:rules --project "${{ secrets.FIREBASE_PROJECT_ID }}" --non-interactive
+
+      - name: Xóa khóa tạm
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"

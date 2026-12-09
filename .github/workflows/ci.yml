@@ -1,0 +1,32 @@
+# CI: kiểm tra mọi Pull Request trước khi merge vào main.
+# Quy trình: tách nhánh → mở Pull Request vào main → workflow này phải đạt → merge → deploy.yml tự deploy lên Firebase.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Kiểm tra cú pháp, JSON, đường dẫn trong trang
+        run: npm run check
+      - name: Dựng thử kế hoạch cả 35 tuần + so với lịch soạn tay
+        run: npm test
