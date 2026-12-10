@@ -350,6 +350,10 @@ export const isFolder = (x) => x.mimeType === FOLDER;
 // ------------------------------------------------------------------ chuyển file kéo tay vào trang (dùng được trên iPad, không cần Picker)
 const FULL_SCOPE = 'https://www.googleapis.com/auth/drive';
 const isDocx = (n) => /\.docx$/i.test(n) && !/^~\$/.test(n);
+const SLIDE_MIME = /^application\/(vnd\.openxmlformats-officedocument\.presentationml\.presentation|vnd\.ms-powerpoint|pdf|vnd\.oasis\.opendocument\.presentation|vnd\.google-apps\.presentation)$/;
+const isSlide = (x) => SLIDE_MIME.test(x.mimeType || '') || /\.(pptx?|ppsx|odp|pdf)$/i.test(x.name);
+/** Chuẩn hoá tên để so khớp slide với giáo án: bỏ đuôi file, dấu, hoa/thường, ký tự lạ. */
+const norm = (n) => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\.[a-z0-9]{2,5}$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const kindOfSource = (n) => {
   const s = n.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
   if (/phu\s*luc\s*(iii|3)\b/.test(s)) return 'ppct';
@@ -392,15 +396,16 @@ export async function adoptManualFiles(progress, trashOriginals) {
   const appRoots = new Set(Object.values(f));
   // thư mục đích (của trang) theo đường dẫn, và tên file đã có trong đó
   const dest = new Map(); const names = new Map();
-  const destFor = async (dir) => {
-    if (dest.has(dir)) return dest.get(dir);
-    let id = f.giaoan;
+  const destFor = async (dir, base = f.giaoan) => {
+    const dk = base + '|' + dir;
+    if (dest.has(dk)) return dest.get(dk);
+    let id = base;
     for (const seg of dir.split('/').filter(Boolean)) {
       const ex = (await kids(id)).find((x) => x.mimeType === FOLDER && x.name.normalize('NFC') === seg && x.appProperties && x.appProperties.kind === APPDIR);
       id = ex ? ex.id : (await (await call(DRIVE + '/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: seg, mimeType: FOLDER, parents: [id], appProperties: { kind: APPDIR } }) })).json()).id;
     }
-    dest.set(dir, id); return id;
+    dest.set(dk, id); return id;
   };
   const namesIn = (id) => { if (!names.has(id)) names.set(id, kids(id).then((l) => new Set(l.filter((x) => x.mimeType !== FOLDER).map((x) => x.name.normalize('NFC'))))); return names.get(id); };
 
@@ -413,6 +418,11 @@ export async function adoptManualFiles(progress, trashOriginals) {
         if (x.appProperties && x.appProperties.kind === APPDIR) continue;          // thư mục của trang
         manualDirs.push(x.id); await walk(x.id, dir ? dir + '/' + name : name, area); continue;
       }
+      if (area === 'slide') {                                                    // slide: .pptx / .pdf / Google Slides; file của người khác vẫn sao chép được
+        if (visible.has(x.id)) { skipped++; continue; }
+        if (isSlide(x)) jobs.push({ x, name, dir, kind: 'slide', base: f.slide });
+        continue;
+      }
       if (visible.has(x.id) || !x.ownedByMe) { skipped++; continue; }
       if (/\.doc$/i.test(name)) { oldDoc.push(name); continue; }
       if (!isDocx(name)) continue;
@@ -424,23 +434,28 @@ export async function adoptManualFiles(progress, trashOriginals) {
   await walk(f.giaoan, '', 'giaoan');
   await walk(f.nguon, '', 'nguon');
   await walk(f.kehoach, '', 'kehoach');
+  await walk(f.slide, '', 'slide');
+  // thư mục “slide” tạo tay ngay trong KeHoachGiangDay (cạnh thư mục của trang): cũng xét
+  for (const x of await kids(f.root)) {
+    if (x.mimeType === FOLDER && !appRoots.has(x.id) && !(x.appProperties && x.appProperties.kind === APPDIR) && norm(x.name) === 'slide') await walk(x.id, '', 'slide');
+  }
 
   // 2) sao chép (4 file cùng lúc)
   let copied = 0; let done = 0; const failed = []; const moved = [];
   const work = jobs.slice();
   const one = async (j) => {
     try {
-      const parent = j.nguon ? f.nguon : await destFor(j.dir);
+      const parent = j.nguon ? f.nguon : await destFor(j.dir, j.base);
       const have = await namesIn(parent);
-      if (have.has(j.name)) { skipped++; moved.push(j.x.id); return; }   // đã chuyển lần trước
+      if (have.has(j.name)) { skipped++; if (j.x.ownedByMe) moved.push(j.x.id); return; }   // đã chuyển lần trước
       have.add(j.name);
       await call(`${DRIVE}/files/${encodeURIComponent(j.x.id)}/copy?fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: j.name, parents: [parent], appProperties: { kind: j.kind } }) });
-      copied++; moved.push(j.x.id);
+      copied++; if (j.x.ownedByMe) moved.push(j.x.id);
     } catch (e) { console.error(e); failed.push(j.name); }
     progress('Đang chuyển giáo án ' + (++done) + '/' + jobs.length + '…');
   };
-  for (const j of jobs.filter((j) => j.dir)) await destFor(j.dir);    // tạo thư mục đích trước, tránh tạo trùng khi chạy song song
+  for (const j of jobs.filter((j) => j.dir)) await destFor(j.dir, j.base);    // tạo thư mục đích trước, tránh tạo trùng khi chạy song song
   await Promise.all([0, 1, 2, 3].map(async () => { while (work.length) await one(work.shift()); }));
 
   // 3) bản gốc → Thùng rác; thư mục kéo tay trống thì cũng vào Thùng rác
@@ -455,9 +470,36 @@ export async function adoptManualFiles(progress, trashOriginals) {
       try { if (!(await kids(id)).length) { await call(`${DRIVE}/files/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); } } catch (e) { console.error(e); }
     }
   }
-  return { copied, skipped, trashed, failed, oldDoc };
+  const link = await linkSlides(progress);
+  return { copied, skipped, trashed, failed, oldDoc, linked: link.linked, unmatched: link.unmatched };
 }
 
-const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, scanDriveTree, saveDebug, pick, children, isFolder, adoptManualFiles, DriveAuthError, SUB };
+/**
+ * Gắn slide trong KeHoachGiangDay/slide vào bài dạy có cùng tên giáo án (so tên không phân biệt dấu, hoa/thường, đuôi file).
+ * Tên trùng nhiều bài thì xét thêm tên thư mục (TOÁN 8/…). Bài đã có slide thì giữ nguyên. Trả về { linked, unmatched:[tên slide] }.
+ */
+export async function linkSlides(progress) {
+  const f = await ensureFolders();
+  const [slides, ga, have] = await Promise.all([listTree(f.slide), listTree(f.giaoan), listLessons()]);
+  const lessons = ga.filter((x) => /\.docx$/i.test(x.name)).map((x) => {
+    const n = x.name.normalize('NFC'); return { key: (x.dir ? x.dir + '/' : '') + n, title: norm(n), dir: norm(x.dir || '') };
+  });
+  let linked = 0; const unmatched = [];
+  for (const s of slides) {
+    if (!isSlide(s)) continue;
+    const t = norm(s.name); const d = norm(s.dir || '');
+    let c = lessons.filter((l) => l.title === t);
+    if (c.length > 1 && d) c = c.filter((l) => l.dir === d || l.dir.endsWith(' ' + d) || d.endsWith(' ' + l.dir));
+    if (c.length !== 1) { unmatched.push((s.dir ? s.dir + '/' : '') + s.name.normalize('NFC')); continue; }
+    const cur = have.get(lessonId(c[0].key));
+    if (cur && cur.slideUrl) continue;
+    progress('Đang gắn slide vào bài dạy ' + (linked + 1) + '…');
+    await saveLesson(c[0].key, { slideUrl: s.webViewLink || 'https://drive.google.com/file/d/' + s.id + '/view', slideFileId: s.id });
+    linked++;
+  }
+  return { linked, unmatched };
+}
+
+const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, scanDriveTree, saveDebug, pick, children, isFolder, adoptManualFiles, linkSlides, DriveAuthError, SUB };
 window.KHCloud = api_;
 init().catch((e) => { console.error(e); state = 'off'; emit(); });
