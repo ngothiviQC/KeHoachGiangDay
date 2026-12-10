@@ -479,6 +479,33 @@
     cloudSay(fail.length ? 'Chưa đưa được ' + fail.length + ' file lên Drive (' + fail.slice(0, 3).join(', ') + (fail.length > 3 ? '…' : '') + '). Bấm “Đồng bộ” để thử lại.' : 'Đã lưu ' + keys.length + ' file lên Google Drive.', fail.length ? 'err' : 'ok');
   }
   /** Đồng bộ Drive → máy này; file chỉ có trên máy (nạp trước khi đăng nhập) thì hỏi để đưa lên Drive. */
+  /**
+   * Lấy giáo án đã có sẵn trong KeHoachGiangDay/giaoan trên Drive (kéo vào bằng tay, trang chưa có quyền đọc):
+   * đi lần lượt từng thư mục; thư mục nào trang chưa thấy gì bên trong thì mở Google Picker ở đó để giáo viên chọn tất cả (Ctrl+A).
+   * Xong thì đồng bộ như thường (listTree đi vào các thư mục / file vừa được chọn).
+   */
+  async function pickFromDrive() {
+    if (!confirm('Lấy giáo án có sẵn trong thư mục KeHoachGiangDay/giaoan trên Google Drive.\n\nTrang sẽ mở lần lượt từng thư mục (TOÁN 6, Tin6…). Ở mỗi cửa sổ Google:\n  1. Bấm vào danh sách, nhấn Ctrl+A (máy Mac: Cmd+A) để chọn tất cả\n  2. Bấm nút “Chọn” (Select)\nBấm Huỷ ở bất kỳ bước nào để dừng; phần đã chọn vẫn được giữ, lần sau bấm lại sẽ làm tiếp.')) return;
+    const f = await C().ensureFolders();
+    const queue = [{ id: f.giaoan, path: 'giaoan' }]; const done = new Set(); let step = 0; let stopped = false;
+    while (queue.length) {
+      const fo = queue.shift(); if (done.has(fo.id)) continue; done.add(fo.id);
+      cloudSay('Đang xem thư mục ' + fo.path + '…');
+      let kids = await C().children(fo.id);
+      // thư mục gốc giaoan: luôn hỏi (có thể có thư mục mới); thư mục con: chỉ hỏi khi trang chưa thấy gì bên trong (chưa chọn lần nào)
+      if (fo.path === 'giaoan' || !kids.length) {
+        step++;
+        cloudSay('Bước ' + step + ': thư mục “' + fo.path + '” — nhấn Ctrl+A rồi bấm “Chọn”.');
+        const got = await C().pick(fo.id, 'Bước ' + step + ' · ' + fo.path + ' — nhấn Ctrl+A rồi bấm Chọn');
+        if (got === null) { stopped = true; break; }
+        if (got.length) kids = await C().children(fo.id);
+      }
+      kids.filter(C().isFolder).sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }))
+        .forEach((k) => queue.push({ id: k.id, path: fo.path + '/' + nfc(k.name) }));
+    }
+    cloudSay(stopped ? 'Đã dừng. Đang tải những gì đã chọn…' : 'Đã chọn xong. Đang tải giáo án về máy…');
+    await syncDrive(true);
+  }
   async function syncDrive(manual) {
     if (syncing || !cloudOn()) return; syncing = true;
     try {
@@ -545,6 +572,7 @@
     show('btn-login', s.state === 'out');
     show('btn-drive', s.state === 'in' && !s.drive);
     show('btn-sync', s.state === 'in' && s.drive);
+    show('btn-pick', s.state === 'in' && s.drive);
     show('lnk-drive', s.state === 'in' && s.drive);
     show('btn-logout', s.state === 'in');
     show('btn-debug', s.state === 'in');
@@ -566,6 +594,7 @@
     $('btn-login').onclick = act(() => C().signIn());
     $('btn-drive').onclick = act(() => C().connectDrive());
     $('btn-sync').onclick = act(() => syncDrive(true));
+    $('btn-pick').onclick = act(pickFromDrive);
     $('btn-debug').onclick = act(sendDebug);
     $('btn-logout').onclick = act(async () => { if (confirm('Đăng xuất? Dữ liệu đã tải về máy này vẫn giữ lại.')) await C().signOut(); });
     let tm = 0;
