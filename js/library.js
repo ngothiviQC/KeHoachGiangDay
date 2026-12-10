@@ -5,6 +5,8 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
+  // gắn sự kiện: thiếu phần tử (HTML cũ còn trong cache trình duyệt, JS đã là bản mới) thì bỏ qua thay vì làm hỏng cả trang
+  const on = (id) => document.getElementById(id) || {};
   const P = window.KHPlan; const nfc = P.nfc;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const MONS = ['Toán', 'Tin học', 'HĐTN', 'Công nghệ', 'Khác'];
@@ -57,7 +59,7 @@
   const khoiKey = (it) => (it.khoi ? String(it.khoi) : '-');
   function renderFilters() {
     $('f-mon').innerHTML = MONS.map((x) => box(x, x)).join('');
-    $('f-mon').onchange = render; $('f-khoi').onchange = render;
+    on('f-mon').onchange = render; on('f-khoi').onchange = render;
   }
   /** Bộ lọc lớp (khối 6–9) theo các lớp có trong danh sách, cuối cùng là “Chưa rõ”; mặc định chọn hết. */
   function renderKhoi() {
@@ -181,19 +183,19 @@
 
   // ------------------------------------------------------------ khởi động
   renderFilters();
-  $('q').oninput = render; $('f-noslide').onchange = render; $('f-novideo').onchange = render;
+  on('q').oninput = render; on('f-noslide').onchange = render; on('f-novideo').onchange = render;
   $('tbl').tBodies[0].onclick = (e) => { const tr = e.target.closest('tr'); if (tr) open(items[+tr.dataset.i]); };
-  $('d-close').onclick = close;
+  on('d-close').onclick = close;
   document.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
-  $('d-save').onclick = save;
-  $('d-slide-file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadSlide(f); };
-  $('d-present').onclick = () => present();
+  on('d-save').onclick = save;
+  on('d-slide-file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) uploadSlide(f); };
+  on('d-present').onclick = () => present();
   document.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => present(b.dataset.p); });
-  $('p-close').onclick = unpresent;
+  on('p-close').onclick = unpresent;
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('present').hidden) unpresent(); });
-  $('btn-login').onclick = act(() => C().signIn());
-  $('btn-drive').onclick = act(() => C().connectDrive());
-  $('btn-logout').onclick = act(() => C().signOut());
+  on('btn-login').onclick = act(() => C().signIn());
+  on('btn-drive').onclick = act(() => C().connectDrive());
+  on('btn-logout').onclick = act(() => C().signOut());
   if (C()) renderCloud();
   load().catch((e) => { console.error(e); $('empty').hidden = false; });
 })();

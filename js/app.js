@@ -2,6 +2,8 @@
 (function () {
   'use strict';
   const $ = (id) => document.getElementById(id);
+  // gắn sự kiện: thiếu phần tử (HTML cũ còn trong cache trình duyệt, JS đã là bản mới) thì bỏ qua thay vì làm hỏng cả trang
+  const on = (id) => document.getElementById(id) || {};
   const env = { JSZip: window.JSZip, DOMParser: window.DOMParser, XMLSerializer: window.XMLSerializer };
   const DATA = window.KH_LICH;
   const P = window.KHPlan;
@@ -567,7 +569,7 @@
   function renderCloud() {
     const c = C(); const s = c ? c.status() : { state: 'loading' };
     const box = $('acct'); box.hidden = !c || s.state === 'off';
-    const show = (id, on) => { $(id).hidden = !on; };
+    const show = (id, v) => { const el = $(id); if (el) el.hidden = !v; };
     $('acct-who').textContent = s.state === 'in' ? (s.user.name || s.user.email) : s.state === 'loading' ? 'Đang kết nối…' : 'Chưa đăng nhập: dữ liệu chỉ lưu trên máy này.';
     show('btn-login', s.state === 'out');
     show('btn-drive', s.state === 'in' && !s.drive);
@@ -591,12 +593,12 @@
   const act = (fn) => async () => { try { await fn(); } catch (e) { console.error(e); cloudSay(e.message, 'err'); } };
   function initCloud() {
     document.addEventListener('kh-cloud', onCloud);
-    $('btn-login').onclick = act(() => C().signIn());
-    $('btn-drive').onclick = act(() => C().connectDrive());
-    $('btn-sync').onclick = act(() => syncDrive(true));
-    $('btn-pick').onclick = act(pickFromDrive);
-    $('btn-debug').onclick = act(sendDebug);
-    $('btn-logout').onclick = act(async () => { if (confirm('Đăng xuất? Dữ liệu đã tải về máy này vẫn giữ lại.')) await C().signOut(); });
+    on('btn-login').onclick = act(() => C().signIn());
+    on('btn-drive').onclick = act(() => C().connectDrive());
+    on('btn-sync').onclick = act(() => syncDrive(true));
+    on('btn-pick').onclick = act(pickFromDrive);
+    on('btn-debug').onclick = act(sendDebug);
+    on('btn-logout').onclick = act(async () => { if (confirm('Đăng xuất? Dữ liệu đã tải về máy này vẫn giữ lại.')) await C().signOut(); });
     let tm = 0;
     $('in-ten').addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { if (C() && C().status().state === 'in') C().saveProfile({ ten: $('in-ten').value.trim() }).catch(console.error); }, 800); });
     if (C()) onCloud();
@@ -622,9 +624,9 @@
     const guess = (() => { const t = new Date(); const g = DATA.mauTuan.gocTuan1.split('-').map(Number); const days = Math.floor((t - new Date(g[0], g[1] - 1, g[2])) / 86400000); return Math.min(35, Math.max(1, Math.floor(days / 7) + 1)); })();
     week = Math.min(35, Math.max(1, +(localStorage.getItem('kh.lastWeek') || guess))); sw.value = week; $('in-soan').value = today();
     sw.onchange = () => { localStorage.setItem('kh.lastWeek', sw.value); week = +sw.value; showWeek(); };
-    $('in-soan').onchange = () => showWeek();
-    $('in-ten').oninput = () => { localStorage.setItem('kh.ten', $('in-ten').value); applyTeacher(); renderChecklist(); showWeek(); };
-    $('btn-sample').onclick = async () => { localStorage.setItem('kh.sample', '1'); if (!$('in-ten').value) { $('in-ten').value = 'Vân'; localStorage.setItem('kh.ten', 'Vân'); } await reload(); };
+    on('in-soan').onchange = () => showWeek();
+    on('in-ten').oninput = () => { localStorage.setItem('kh.ten', $('in-ten').value); applyTeacher(); renderChecklist(); showWeek(); };
+    on('btn-sample').onclick = async () => { localStorage.setItem('kh.sample', '1'); if (!$('in-ten').value) { $('in-ten').value = 'Vân'; localStorage.setItem('kh.ten', 'Vân'); } await reload(); };
     await reload();
     const isDocx = (f) => /\.docx$/i.test(f.name) && !f.name.startsWith('~$');
     const countOld = (list) => list.filter((f) => /\.doc$/i.test(f.name) && !f.name.startsWith('~$')).length;
@@ -654,13 +656,13 @@
       await flushUploads();
       await reload();
     }
-    $('in-tkb-f').onchange = (e) => pickTkb(e.target.files).then(() => { e.target.value = ''; });
-    $('in-tkb').onchange = (e) => pickTkb(e.target.files).then(() => { e.target.value = ''; });
-    $('in-ppct-f').onchange = (e) => pickPpct(e.target.files).then(() => { e.target.value = ''; });
-    $('in-ppct').onchange = (e) => pickPpct(e.target.files).then(() => { e.target.value = ''; });
-    $('in-folder').onchange = (e) => addFiles(e.target.files, 'ga').then(() => { e.target.value = ''; });
-    $('in-files').onchange = (e) => addFiles(e.target.files, 'ga').then(() => { e.target.value = ''; });
-    $('btn-clear').onclick = async () => {
+    on('in-tkb-f').onchange = (e) => pickTkb(e.target.files).then(() => { e.target.value = ''; });
+    on('in-tkb').onchange = (e) => pickTkb(e.target.files).then(() => { e.target.value = ''; });
+    on('in-ppct-f').onchange = (e) => pickPpct(e.target.files).then(() => { e.target.value = ''; });
+    on('in-ppct').onchange = (e) => pickPpct(e.target.files).then(() => { e.target.value = ''; });
+    on('in-folder').onchange = (e) => addFiles(e.target.files, 'ga').then(() => { e.target.value = ''; });
+    on('in-files').onchange = (e) => addFiles(e.target.files, 'ga').then(() => { e.target.value = ''; });
+    on('btn-clear').onclick = async () => {
       const onDrive = cloudOn();
       if (!confirm('Xoá tất cả dữ liệu bạn đã nạp (thời khóa biểu, kế hoạch giáo dục, giáo án)?' + (onDrive ? '\n\nCác file này trên Google Drive (thư mục KeHoachGiangDay) cũng được chuyển vào Thùng rác của Drive, khôi phục được trong 30 ngày.' : ''))) return;
       for (const k of await idb.keys()) {
@@ -672,12 +674,12 @@
       localStorage.removeItem('kh.sample');
       lastSkipped = 0; await reload();
     };
-    $('btn-reset').onclick = () => { if (confirm('Xoá phần đã chỉnh tay của tuần ' + week + ' và lập lại từ dữ liệu?')) { localStorage.removeItem(wkKey(week)); showWeek(); } };
+    on('btn-reset').onclick = () => { if (confirm('Xoá phần đã chỉnh tay của tuần ' + week + ' và lập lại từ dữ liệu?')) { localStorage.removeItem(wkKey(week)); showWeek(); } };
     if (DATA.hienChinhSua || /nangcao/.test(location.search)) $('adv').hidden = false;
-    $('btn-export').onclick = exportDocx;
-    $('btn-save-drive').onclick = saveToDrive;
+    on('btn-export').onclick = exportDocx;
+    on('btn-save-drive').onclick = saveToDrive;
     initCloud();
-    $('btn-preview').onclick = previewDocx;
+    on('btn-preview').onclick = previewDocx;
   }
   init().catch((e) => { console.error(e); document.body.insertAdjacentHTML('afterbegin', '<p style="color:#c62828;padding:12px">Không khởi động được: ' + e.message + '</p>'); });
 })();
