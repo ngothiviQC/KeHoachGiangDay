@@ -21,6 +21,7 @@ export const SUB = { giaoan: 'giaoan', nguon: 'nguon', slide: 'slide', kehoach: 
 const TOKEN_KEY = 'kh.driveToken';
 
 let fb = null;            // { auth, fs, a, db, provider }
+let conf = null;          // cấu hình web Firebase (apiKey, messagingSenderId = số project, dùng cho Google Picker)
 let user = null;          // người dùng Firebase hiện tại
 let folders = null;       // { root, giaoan, nguon, slide, kehoach } (id thư mục trên Drive)
 let foldersPending = null; // lần ensureFolders đang chạy (dùng chung cho các lời gọi đồng thời)
@@ -34,6 +35,7 @@ async function init() {
   let cfg = null;
   try { cfg = (await import('./firebase-config.js')).firebaseConfig; } catch (e) { cfg = null; }
   if (!cfg || !cfg.apiKey) { state = 'off'; emit(); return; }
+  conf = cfg;
   const [appM, authM, fsM] = await Promise.all([
     import(`${SDK}/firebase-app.js`), import(`${SDK}/firebase-auth.js`), import(`${SDK}/firebase-firestore.js`),
   ]);
@@ -294,6 +296,55 @@ export async function saveDebug(text, n) {
     { text: String(text).slice(0, 900000), n: n || 0, ua: navigator.userAgent.slice(0, 300), at: fb.fs.serverTimestamp() });
 }
 
-const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, scanDriveTree, saveDebug, DriveAuthError, SUB };
+// ------------------------------------------------------------------ Google Picker (lấy file có sẵn trên Drive)
+// Quyền drive.file chỉ thấy file trang tạo ra; file giáo viên kéo tay vào Drive phải được CHỌN qua Google Picker thì trang mới đọc được.
+// Chọn một thư mục chỉ cho quyền với chính thư mục đó (không gồm file bên trong), nên phải mở từng thư mục và chọn hết (Ctrl+A).
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+let pickerReady = null;
+function loadPicker() {
+  if (!pickerReady) {
+    pickerReady = new Promise((res, rej) => {
+      const s = document.createElement('script'); s.src = 'https://apis.google.com/js/api.js';
+      s.onload = () => window.gapi.load('picker', { callback: res, onerror: () => rej(new Error('Không tải được Google Picker.')) });
+      s.onerror = () => rej(new Error('Không tải được Google Picker (kiểm tra mạng).'));
+      document.head.appendChild(s);
+    }).catch((e) => { pickerReady = null; throw e; });
+  }
+  return pickerReady;
+}
+/**
+ * Mở Google Picker ở thư mục parentId, chọn nhiều (file .docx và thư mục). Trả về [{id, name, mimeType}] hoặc null nếu bấm Huỷ.
+ */
+export async function pick(parentId, title) {
+  const t = token(); if (!t) throw new DriveAuthError('Cần kết nối lại Google Drive.');
+  await loadPicker();
+  const g = window.google.picker;
+  const view = new g.DocsView(g.ViewId.DOCS).setParent(parentId).setIncludeFolders(true).setSelectFolderEnabled(true)
+    .setMimeTypes(DOCX + ',' + FOLDER).setMode(g.DocsViewMode.LIST);
+  return new Promise((res) => {
+    new g.PickerBuilder().setOAuthToken(t).setDeveloperKey(conf.apiKey).setAppId(conf.messagingSenderId)
+      .setOrigin(location.protocol + '//' + location.host).setLocale('vi').setTitle(title || 'Chọn giáo án')
+      .enableFeature(g.Feature.MULTISELECT_ENABLED).addView(view)
+      .setCallback((d) => {
+        if (d.action === g.Action.PICKED) res((d.docs || []).map((x) => ({ id: x.id, name: x.name, mimeType: x.mimeType })));
+        else if (d.action === g.Action.CANCEL) res(null);
+      }).build().setVisible(true);
+  });
+}
+/** Các mục trang đang thấy được ngay trong một thư mục (file và thư mục con). */
+export async function children(folderId) {
+  const out = []; let page = '';
+  do {
+    const u = new URL(DRIVE + '/files');
+    u.searchParams.set('q', `'${q(folderId)}' in parents and trashed=false`);
+    u.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType)'); u.searchParams.set('pageSize', '1000');
+    if (page) u.searchParams.set('pageToken', page);
+    const j = await (await api(u)).json(); out.push(...j.files); page = j.nextPageToken || '';
+  } while (page);
+  return out;
+}
+export const isFolder = (x) => x.mimeType === FOLDER;
+
+const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, scanDriveTree, saveDebug, pick, children, isFolder, DriveAuthError, SUB };
 window.KHCloud = api_;
 init().catch((e) => { console.error(e); state = 'off'; emit(); });

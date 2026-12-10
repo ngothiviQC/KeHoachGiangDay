@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kế hoạch giảng dạy theo tuần</title>
-<link rel="stylesheet" href="css/style.css?v=20261209c">
+<link rel="stylesheet" href="css/style.css?v=20261210a">
 </head>
 <body>
 
@@ -31,7 +31,7 @@
   <div class="upl">
     <div class="uplrow"><label class="btn" for="in-tkb">Thời khóa biểu</label><input id="in-tkb" type="file" multiple hidden><label class="btn ghost" for="in-tkb-f">chọn thư mục</label><input id="in-tkb-f" type="file" webkitdirectory multiple hidden><span id="st-tkb" class="st"></span><span class="hint">Chọn file (hoặc “chọn thư mục”) chứa thời khóa biểu: file Word có bảng sáng, bảng chiều, mỗi ô dạng “Môn – Giáo viên”.</span></div>
     <div class="uplrow"><label class="btn" for="in-ppct">Kế hoạch giảng dạy</label><input id="in-ppct" type="file" multiple hidden><label class="btn ghost" for="in-ppct-f">chọn thư mục</label><input id="in-ppct-f" type="file" webkitdirectory multiple hidden><span id="st-ppct" class="st"></span><span class="hint">Chọn nhiều file (hoặc “chọn thư mục”) “Phụ lục III” của các môn bạn dạy. Trang tự nhận môn Toán, HĐTN, Công nghệ theo nội dung file.</span></div>
-    <div class="uplrow"><label class="btn" for="in-files">Giáo án</label><input id="in-files" type="file" multiple hidden><label class="btn ghost" for="in-folder">chọn thư mục</label><input id="in-folder" type="file" webkitdirectory multiple hidden><span id="st-ga" class="st"></span><span class="hint">Chọn nhiều file (hoặc “chọn thư mục” “Giáo án”, có thể gồm nhiều thư mục con như “TOÁN 8”, “Tin6”: trang giữ nguyên thư mục và nhận môn, khối theo tên thư mục; dùng .docx). Hãy tải lên bằng nút này: file kéo thẳng vào Google Drive thì trang không đọc được. Tuần dạy lấy từ kế hoạch giáo dục, không cần ghi “Tuần” trong tên file. HĐTN, Công nghệ cần có “Tiết …” trong tên file.</span></div>
+    <div class="uplrow"><label class="btn" for="in-files">Giáo án</label><input id="in-files" type="file" multiple hidden><label class="btn ghost" for="in-folder">chọn thư mục</label><input id="in-folder" type="file" webkitdirectory multiple hidden><button class="btn ghost" id="btn-pick" type="button" hidden title="Giáo án đã có sẵn trong thư mục KeHoachGiangDay/giaoan trên Google Drive (kéo vào bằng tay)">lấy từ Google Drive</button><span id="st-ga" class="st"></span><span class="hint">Chọn nhiều file (hoặc “chọn thư mục” “Giáo án”, có thể gồm nhiều thư mục con như “TOÁN 8”, “Tin6”: trang giữ nguyên thư mục và nhận môn, khối theo tên thư mục; dùng .docx). Hãy tải lên bằng nút này: file kéo thẳng vào Google Drive thì trang không đọc được. Tuần dạy lấy từ kế hoạch giáo dục, không cần ghi “Tuần” trong tên file. HĐTN, Công nghệ cần có “Tiết …” trong tên file.</span></div>
   </div>
   <ul id="checklist" class="checklist"></ul>
   <button class="btn ghost" id="btn-clear" type="button">Xoá dữ liệu đã tải</button>
@@ -82,12 +82,12 @@
 
 <script src="vendor/jszip.min.js"></script>
 <script src="vendor/docx-preview.min.js"></script>
-<script src="js/builder.js?v=20261209c"></script>
-<script src="js/plan.js?v=20261209c"></script>
-<script src="js/auto.js?v=20261209c"></script>
-<script src="data/lich.js?v=20261209c"></script>
-<script src="data/files.js?v=20261209c"></script>
-<script src="js/app.js?v=20261209c"></script>
-<script type="module" src="js/cloud.js?v=20261209c"></script>
+<script src="js/builder.js?v=20261210a"></script>
+<script src="js/plan.js?v=20261210a"></script>
+<script src="js/auto.js?v=20261210a"></script>
+<script src="data/lich.js?v=20261210a"></script>
+<script src="data/files.js?v=20261210a"></script>
+<script src="js/app.js?v=20261210a"></script>
+<script type="module" src="js/cloud.js?v=20261210a"></script>
 </body>
 </html>

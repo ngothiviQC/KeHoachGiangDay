@@ -80,3 +80,12 @@ npx firebase-tools@15 serve --only hosting --project <project-id>   # http://loc
 - **Firestore**: chỉ thông tin nhỏ (tên giáo viên trong thời khóa biểu, id thư mục Drive, link slide/video, ghi chú).
 
 File tải lên thì tính vào dung lượng Drive của người tải. Thư mục được chia sẻ cho người khác vẫn như vậy: người tải lên là chủ file và chịu dung lượng.
+
+## Google Picker (nút “lấy từ Google Drive”)
+
+Giáo án kéo thẳng vào Drive thì trang không đọc được (quyền `drive.file`), giáo viên phải chọn chúng qua Google Picker. Cần làm một lần:
+
+1. Google Cloud Console → **APIs & Services → Library** → tìm **Google Picker API** → **Enable**.
+2. **APIs & Services → Credentials** → mở **Browser key (auto created by Firebase)** → mục **API restrictions** → thêm **Google Picker API** vào danh sách (giữ nguyên các API đã có) → **Save**. Đợi vài phút.
+
+Trang dùng `apiKey` làm developer key và `messagingSenderId` (số project) làm App ID của Picker, không cần thêm secret.
