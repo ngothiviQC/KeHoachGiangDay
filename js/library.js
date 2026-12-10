@@ -43,7 +43,18 @@
   }
   async function loadMeta() {
     meta = new Map();
-    if (signedIn()) { try { meta = await C().listLessons(); } catch (e) { console.error(e); } }
+    if (signedIn()) {
+      // Đồng bộ slide với Drive (cần quyền Drive đầy đủ từ lúc đăng nhập): gắn slide mới vào bài dạy cùng tên giáo án
+      try {
+        const r = C().status().drive ? await C().syncSlides(() => {}) : null; const msg = $('acct-msg');
+        if (r && msg) {
+          msg.className = 'acct-msg ok';
+          msg.textContent = 'Slide trên Drive: ' + r.total + ' file' + (r.linked ? ', vừa gắn ' + r.linked + ' bài' : '') +
+            (r.unmatched.length ? '. ' + r.unmatched.length + ' file chưa khớp tên giáo án nào: ' + r.unmatched.slice(0, 5).join(', ') + (r.unmatched.length > 5 ? '…' : '') : '.');
+        }
+      } catch (e) { console.error(e); }
+      try { meta = await C().listLessons(); } catch (e) { console.error(e); }
+    }
     render();
   }
   const m = (it) => (C() ? meta.get(C().lessonId(it.name)) : null) || {};

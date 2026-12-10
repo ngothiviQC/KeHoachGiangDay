@@ -409,16 +409,15 @@ export async function adoptManualFiles(progress, trashOriginals, silent) {
   const appRoots = new Set(Object.values(f));
   // thư mục đích (của trang) theo đường dẫn, và tên file đã có trong đó
   const dest = new Map(); const names = new Map();
-  const destFor = async (dir, base = f.giaoan) => {
-    const dk = base + '|' + dir;
-    if (dest.has(dk)) return dest.get(dk);
-    let id = base;
+  const destFor = async (dir) => {
+    if (dest.has(dir)) return dest.get(dir);
+    let id = f.giaoan;
     for (const seg of dir.split('/').filter(Boolean)) {
       const ex = (await kids(id)).find((x) => x.mimeType === FOLDER && x.name.normalize('NFC') === seg && x.appProperties && x.appProperties.kind === APPDIR);
       id = ex ? ex.id : (await (await call(DRIVE + '/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: seg, mimeType: FOLDER, parents: [id], appProperties: { kind: APPDIR } }) })).json()).id;
     }
-    dest.set(dk, id); return id;
+    dest.set(dir, id); return id;
   };
   const namesIn = (id) => { if (!names.has(id)) names.set(id, kids(id).then((l) => new Set(l.filter((x) => x.mimeType !== FOLDER).map((x) => x.name.normalize('NFC'))))); return names.get(id); };
 
@@ -431,11 +430,6 @@ export async function adoptManualFiles(progress, trashOriginals, silent) {
         if (x.appProperties && x.appProperties.kind === APPDIR) continue;          // thư mục của trang
         manualDirs.push(x.id); await walk(x.id, dir ? dir + '/' + name : name, area); continue;
       }
-      if (area === 'slide') {                                                    // slide: .pptx / .pdf / Google Slides; file của người khác vẫn sao chép được
-        if (visible.has(x.id)) { skipped++; continue; }
-        if (isSlide(x)) jobs.push({ x, name, dir, kind: 'slide', base: f.slide });
-        continue;
-      }
       if (visible.has(x.id) || !x.ownedByMe) { skipped++; continue; }
       if (/\.doc$/i.test(name)) { oldDoc.push(name); continue; }
       if (!isDocx(name)) continue;
@@ -447,18 +441,13 @@ export async function adoptManualFiles(progress, trashOriginals, silent) {
   await walk(f.giaoan, '', 'giaoan');
   await walk(f.nguon, '', 'nguon');
   await walk(f.kehoach, '', 'kehoach');
-  await walk(f.slide, '', 'slide');
-  // thư mục “slide” tạo tay ngay trong KeHoachGiangDay (cạnh thư mục của trang): cũng xét
-  for (const x of await kids(f.root)) {
-    if (x.mimeType === FOLDER && !appRoots.has(x.id) && !(x.appProperties && x.appProperties.kind === APPDIR) && norm(x.name) === 'slide') await walk(x.id, '', 'slide');
-  }
 
   // 2) sao chép (4 file cùng lúc)
   let copied = 0; let done = 0; const failed = []; const moved = [];
   const work = jobs.slice();
   const one = async (j) => {
     try {
-      const parent = j.nguon ? f.nguon : await destFor(j.dir, j.base);
+      const parent = j.nguon ? f.nguon : await destFor(j.dir);
       const have = await namesIn(parent);
       if (have.has(j.name)) { skipped++; if (j.x.ownedByMe) moved.push(j.x.id); return; }   // đã chuyển lần trước
       have.add(j.name);
@@ -468,7 +457,7 @@ export async function adoptManualFiles(progress, trashOriginals, silent) {
     } catch (e) { console.error(e); failed.push(j.name); }
     progress('Đang chuyển giáo án ' + (++done) + '/' + jobs.length + '…');
   };
-  for (const j of jobs.filter((j) => j.dir)) await destFor(j.dir, j.base);    // tạo thư mục đích trước, tránh tạo trùng khi chạy song song
+  for (const j of jobs.filter((j) => j.dir)) await destFor(j.dir);    // tạo thư mục đích trước, tránh tạo trùng khi chạy song song
   await Promise.all([0, 1, 2, 3].map(async () => { while (work.length) await one(work.shift()); }));
 
   // 3) bản gốc → Thùng rác; thư mục kéo tay trống thì cũng vào Thùng rác
@@ -483,17 +472,46 @@ export async function adoptManualFiles(progress, trashOriginals, silent) {
       try { if (!(await kids(id)).length) { await call(`${DRIVE}/files/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); } } catch (e) { console.error(e); }
     }
   }
-  const link = await linkSlides(progress);
-  return { copied, skipped, trashed, failed, oldDoc, linked: link.linked, unmatched: link.unmatched };
+  return { copied, skipped, trashed, failed, oldDoc };
 }
 
 /**
- * Gắn slide trong KeHoachGiangDay/slide vào bài dạy có cùng tên giáo án (so tên không phân biệt dấu, hoa/thường, đuôi file).
- * Tên trùng nhiều bài thì xét thêm tên thư mục (TOÁN 8/…). Bài đã có slide thì giữ nguyên. Trả về { linked, unmatched:[tên slide] }.
+ * Đồng bộ slide với Drive, KHÔNG sao chép: đọc trực tiếp thư mục slide (của trang, và thư mục “slide” tạo tay trong KeHoachGiangDay
+ * hoặc ở My Drive), rồi gắn link vào bài dạy có cùng tên giáo án. Bài đã có slide thì giữ nguyên.
+ * Cần quyền Drive đầy đủ (xin lúc đăng nhập); chưa có thì trả về null. t: mã truy cập đã có (tuỳ chọn).
+ * Trả về { total, linked, unmatched:[tên slide] }.
  */
-export async function linkSlides(progress) {
+export async function syncSlides(progress, t) {
+  if (!fb || !fb.a.currentUser) return null;
+  t = t || token();
+  if (!(t && await hasFullAccess(t))) return null;
   const f = await ensureFolders();
-  const [slides, ga, have] = await Promise.all([listTree(f.slide), listTree(f.giaoan), listLessons()]);
+  const kids = async (parent) => {
+    const out = []; let page = '';
+    do {
+      const u = new URL(DRIVE + '/files');
+      u.searchParams.set('q', `'${q(parent)}' in parents and trashed=false`); u.searchParams.set('pageSize', '1000');
+      u.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,webViewLink,appProperties)');
+      if (page) u.searchParams.set('pageToken', page);
+      const r = await fetch(u, { headers: { Authorization: 'Bearer ' + t } });
+      if (!r.ok) throw new Error('Google Drive báo lỗi ' + r.status + ' khi đọc thư mục slide.');
+      const j = await r.json(); out.push(...j.files); page = j.nextPageToken || '';
+    } while (page);
+    return out;
+  };
+  const isSlideDir = (x) => x.mimeType === FOLDER && norm(x.name) === 'slide';
+  const roots = new Set([f.slide]);                                    // thư mục của trang + thư mục “slide” tạo tay
+  for (const x of (await kids(f.root)).concat(await kids('root'))) if (isSlideDir(x)) roots.add(x.id);
+  const slides = []; const seen = new Set();
+  const walk = async (id, dir, depth) => {
+    for (const x of await kids(id)) {
+      if (x.mimeType === FOLDER) { if (depth < 6) await walk(x.id, (dir ? dir + '/' : '') + x.name.normalize('NFC'), depth + 1); continue; }
+      if (isSlide(x) && !seen.has(x.id)) { seen.add(x.id); slides.push({ ...x, dir }); }
+    }
+  };
+  progress('Đang đọc thư mục slide trên Drive…');
+  for (const id of roots) await walk(id, '', 0);
+  const [ga, have] = await Promise.all([listTree(f.giaoan), listLessons()]);
   const { links, unmatched } = matchSlides(slides, ga, have);
   let linked = 0;
   for (const { key, slide: s } of links) {
@@ -501,7 +519,7 @@ export async function linkSlides(progress) {
     await saveLesson(key, { slideUrl: s.webViewLink || 'https://drive.google.com/file/d/' + s.id + '/view', slideFileId: s.id });
     linked++;
   }
-  return { linked, unmatched };
+  return { total: slides.length, linked, unmatched };
 }
 /**
  * Hàm thuần (không gọi mạng, dễ kiểm thử): ghép slide với giáo án theo tên.
@@ -526,6 +544,6 @@ export function matchSlides(slides, giaoan, have) {
   return { links, unmatched };
 }
 
-const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, scanDriveTree, saveDebug, pick, children, isFolder, adoptManualFiles, linkSlides, matchSlides, DriveAuthError, SUB };
+const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, scanDriveTree, saveDebug, pick, children, isFolder, adoptManualFiles, syncSlides, matchSlides, DriveAuthError, SUB };
 window.KHCloud = api_;
 init().catch((e) => { console.error(e); state = 'off'; emit(); });
