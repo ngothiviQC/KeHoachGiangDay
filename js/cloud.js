@@ -481,10 +481,25 @@ export async function adoptManualFiles(progress, trashOriginals) {
 export async function linkSlides(progress) {
   const f = await ensureFolders();
   const [slides, ga, have] = await Promise.all([listTree(f.slide), listTree(f.giaoan), listLessons()]);
-  const lessons = ga.filter((x) => /\.docx$/i.test(x.name)).map((x) => {
+  const { links, unmatched } = matchSlides(slides, ga, have);
+  let linked = 0;
+  for (const { key, slide: s } of links) {
+    progress('Đang gắn slide vào bài dạy ' + (linked + 1) + '/' + links.length + '…');
+    await saveLesson(key, { slideUrl: s.webViewLink || 'https://drive.google.com/file/d/' + s.id + '/view', slideFileId: s.id });
+    linked++;
+  }
+  return { linked, unmatched };
+}
+/**
+ * Hàm thuần (không gọi mạng, dễ kiểm thử): ghép slide với giáo án theo tên.
+ * slides, giaoan: [{ name, dir, id, mimeType, webViewLink }] như listTree trả về; have: Map lessonId -> dữ liệu bài (slideUrl…).
+ * Trả về { links: [{ key: “TOÁN 8/Bài 1.docx”, slide }], unmatched: [tên slide] }.
+ */
+export function matchSlides(slides, giaoan, have) {
+  const lessons = giaoan.filter((x) => isDocx(x.name)).map((x) => {
     const n = x.name.normalize('NFC'); return { key: (x.dir ? x.dir + '/' : '') + n, title: norm(n), dir: norm(x.dir || '') };
   });
-  let linked = 0; const unmatched = [];
+  const links = []; const unmatched = []; const used = new Set();
   for (const s of slides) {
     if (!isSlide(s)) continue;
     const t = norm(s.name); const d = norm(s.dir || '');
@@ -492,14 +507,12 @@ export async function linkSlides(progress) {
     if (c.length > 1 && d) c = c.filter((l) => l.dir === d || l.dir.endsWith(' ' + d) || d.endsWith(' ' + l.dir));
     if (c.length !== 1) { unmatched.push((s.dir ? s.dir + '/' : '') + s.name.normalize('NFC')); continue; }
     const cur = have.get(lessonId(c[0].key));
-    if (cur && cur.slideUrl) continue;
-    progress('Đang gắn slide vào bài dạy ' + (linked + 1) + '…');
-    await saveLesson(c[0].key, { slideUrl: s.webViewLink || 'https://drive.google.com/file/d/' + s.id + '/view', slideFileId: s.id });
-    linked++;
+    if ((cur && cur.slideUrl) || used.has(c[0].key)) continue;     // đã có slide: giữ nguyên
+    used.add(c[0].key); links.push({ key: c[0].key, slide: s });
   }
-  return { linked, unmatched };
+  return { links, unmatched };
 }
 
-const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, scanDriveTree, saveDebug, pick, children, isFolder, adoptManualFiles, linkSlides, DriveAuthError, SUB };
+const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, scanDriveTree, saveDebug, pick, children, isFolder, adoptManualFiles, linkSlides, matchSlides, DriveAuthError, SUB };
 window.KHCloud = api_;
 init().catch((e) => { console.error(e); state = 'off'; emit(); });
