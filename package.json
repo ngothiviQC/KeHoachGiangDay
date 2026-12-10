@@ -4,7 +4,7 @@
   "description": "Xuất kế hoạch giảng dạy theo tuần (.docx)",
   "scripts": {
     "check": "node tools/check.mjs",
-    "test": "node tests/all-weeks.js && node tests/auto-test.js",
+    "test": "node tests/all-weeks.js && node tests/auto-test.js && node tests/slide-match-test.js",
     "ci": "npm run check && npm test"
   },
   "repository": {
