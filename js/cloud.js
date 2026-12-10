@@ -15,6 +15,7 @@ const DRIVE = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const FOLDER = 'application/vnd.google-apps.folder';
+const APPDIR = 'appdir';  // appProperties.kind của thư mục con do trang tạo (phân biệt với thư mục kéo tay cùng tên)
 const ROOT_NAME = 'KeHoachGiangDay';
 // Thư mục con trên Drive: giáo án | nguồn (thời khóa biểu, kế hoạch giáo dục) | slide | kế hoạch tuần đã xuất
 export const SUB = { giaoan: 'giaoan', nguon: 'nguon', slide: 'slide', kehoach: 'kehoach' };
@@ -164,14 +165,15 @@ async function subFolder(parent, path) {
 async function findFolder(name, parent) {
   const u = new URL(DRIVE + '/files');
   u.searchParams.set('q', `name='${q(name)}' and mimeType='${FOLDER}' and '${q(parent)}' in parents and trashed=false`);
-  u.searchParams.set('fields', 'files(id)');
+  u.searchParams.set('fields', 'files(id,appProperties)');
   const j = await (await api(u)).json();
-  return j.files[0] ? j.files[0].id : null;
+  const mine = j.files.find((x) => x.appProperties && x.appProperties.kind === APPDIR); // trùng tên với thư mục kéo tay: dùng thư mục của trang
+  return (mine || j.files[0] || {}).id || null;
 }
 async function makeFolder(name, parent) {
   const r = await api(DRIVE + '/files?fields=id', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent] }),
+    body: JSON.stringify({ name, mimeType: FOLDER, parents: [parent], appProperties: { kind: APPDIR } }),
   });
   return (await r.json()).id;
 }
@@ -345,6 +347,117 @@ export async function children(folderId) {
 }
 export const isFolder = (x) => x.mimeType === FOLDER;
 
-const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, scanDriveTree, saveDebug, pick, children, isFolder, DriveAuthError, SUB };
+// ------------------------------------------------------------------ chuyển file kéo tay vào trang (dùng được trên iPad, không cần Picker)
+const FULL_SCOPE = 'https://www.googleapis.com/auth/drive';
+const isDocx = (n) => /\.docx$/i.test(n) && !/^~\$/.test(n);
+const kindOfSource = (n) => {
+  const s = n.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
+  if (/phu\s*luc\s*(iii|3)\b/.test(s)) return 'ppct';
+  if (/thoi[\s_-]*khoa[\s_-]*bieu|\btkb\b/.test(s)) return 'tkb';
+  return '';
+};
+/**
+ * Giáo án / thời khóa biểu / Phụ lục III kéo tay vào KeHoachGiangDay trên Drive: trang (quyền drive.file) không đọc được.
+ * Xin quyền Drive đầy đủ MỘT LẦN (mã không lưu lại), sao chép thành file do trang tạo, giữ thư mục con
+ * (giaoan/TOÁN 6/… → thư mục “TOÁN 6” của trang), rồi tuỳ chọn chuyển bản gốc vào Thùng rác (khôi phục được 30 ngày).
+ * Chạy lại an toàn: file trùng tên đã có trong thư mục đích thì bỏ qua.
+ * progress(msg). Trả về { copied, skipped, trashed, failed:[tên], oldDoc:[tên .doc] }.
+ */
+export async function adoptManualFiles(progress, trashOriginals) {
+  if (!fb || !fb.a.currentUser) throw new Error('Chưa đăng nhập.');
+  const f = await ensureFolders();
+  const p = new fb.auth.GoogleAuthProvider(); p.addScope(FULL_SCOPE); p.setCustomParameters({ prompt: 'consent' });
+  let t;
+  try { t = fb.auth.GoogleAuthProvider.credentialFromResult(await fb.auth.reauthenticateWithPopup(fb.a.currentUser, p)).accessToken; } catch (e) { throw new Error(authMsg(e)); }
+  const call = async (url, opt = {}) => {
+    const r = await fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + t } });
+    if (!r.ok) {
+      let m = r.status + ''; try { m = (await r.json()).error.message || m; } catch (e) { /* */ }
+      throw new Error('Google Drive báo lỗi: ' + m + (r.status === 403 ? ' — bấm lại nút và tick ô quyền Google Drive ở màn hình cấp quyền.' : ''));
+    }
+    return r;
+  };
+  const kids = async (parent) => {
+    const out = []; let page = '';
+    do {
+      const u = new URL(DRIVE + '/files');
+      u.searchParams.set('q', `'${q(parent)}' in parents and trashed=false`); u.searchParams.set('pageSize', '1000');
+      u.searchParams.set('fields', 'nextPageToken,files(id,name,mimeType,ownedByMe,appProperties)');
+      if (page) u.searchParams.set('pageToken', page);
+      const j = await (await call(u)).json(); out.push(...j.files); page = j.nextPageToken || '';
+    } while (page);
+    return out;
+  };
+  const visible = new Set((await listTree(f.root)).map((x) => x.id));      // file trang đã đọc được: bỏ qua
+  const appRoots = new Set(Object.values(f));
+  // thư mục đích (của trang) theo đường dẫn, và tên file đã có trong đó
+  const dest = new Map(); const names = new Map();
+  const destFor = async (dir) => {
+    if (dest.has(dir)) return dest.get(dir);
+    let id = f.giaoan;
+    for (const seg of dir.split('/').filter(Boolean)) {
+      const ex = (await kids(id)).find((x) => x.mimeType === FOLDER && x.name.normalize('NFC') === seg && x.appProperties && x.appProperties.kind === APPDIR);
+      id = ex ? ex.id : (await (await call(DRIVE + '/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: seg, mimeType: FOLDER, parents: [id], appProperties: { kind: APPDIR } }) })).json()).id;
+    }
+    dest.set(dir, id); return id;
+  };
+  const namesIn = (id) => { if (!names.has(id)) names.set(id, kids(id).then((l) => new Set(l.filter((x) => x.mimeType !== FOLDER).map((x) => x.name.normalize('NFC'))))); return names.get(id); };
+
+  // 1) gom việc: giaoan (giữ thư mục con) + thời khóa biểu / Phụ lục III ở nguon, kehoach
+  const jobs = []; const manualDirs = []; const oldDoc = []; let skipped = 0;
+  const walk = async (folderId, dir, area) => {
+    for (const x of await kids(folderId)) {
+      const name = x.name.normalize('NFC');
+      if (x.mimeType === FOLDER) {
+        if (x.appProperties && x.appProperties.kind === APPDIR) continue;          // thư mục của trang
+        manualDirs.push(x.id); await walk(x.id, dir ? dir + '/' + name : name, area); continue;
+      }
+      if (visible.has(x.id) || !x.ownedByMe) { skipped++; continue; }
+      if (/\.doc$/i.test(name)) { oldDoc.push(name); continue; }
+      if (!isDocx(name)) continue;
+      if (area === 'giaoan') jobs.push({ x, name, dir, kind: 'giaoan' });
+      else { const k = kindOfSource(name); if (k) jobs.push({ x, name, dir: '', kind: k, nguon: true }); }
+    }
+  };
+  progress('Đang xem các thư mục trên Drive…');
+  await walk(f.giaoan, '', 'giaoan');
+  await walk(f.nguon, '', 'nguon');
+  await walk(f.kehoach, '', 'kehoach');
+
+  // 2) sao chép (4 file cùng lúc)
+  let copied = 0; let done = 0; const failed = []; const moved = [];
+  const work = jobs.slice();
+  const one = async (j) => {
+    try {
+      const parent = j.nguon ? f.nguon : await destFor(j.dir);
+      const have = await namesIn(parent);
+      if (have.has(j.name)) { skipped++; moved.push(j.x.id); return; }   // đã chuyển lần trước
+      have.add(j.name);
+      await call(`${DRIVE}/files/${encodeURIComponent(j.x.id)}/copy?fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: j.name, parents: [parent], appProperties: { kind: j.kind } }) });
+      copied++; moved.push(j.x.id);
+    } catch (e) { console.error(e); failed.push(j.name); }
+    progress('Đang chuyển giáo án ' + (++done) + '/' + jobs.length + '…');
+  };
+  for (const j of jobs.filter((j) => j.dir)) await destFor(j.dir);    // tạo thư mục đích trước, tránh tạo trùng khi chạy song song
+  await Promise.all([0, 1, 2, 3].map(async () => { while (work.length) await one(work.shift()); }));
+
+  // 3) bản gốc → Thùng rác; thư mục kéo tay trống thì cũng vào Thùng rác
+  let trashed = 0;
+  if (trashOriginals) {
+    for (const id of moved) {
+      try { await call(`${DRIVE}/files/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); trashed++; } catch (e) { console.error(e); }
+      progress('Đang dọn bản gốc ' + trashed + '/' + moved.length + '…');
+    }
+    for (const id of manualDirs.reverse()) {                            // thư mục sâu trước
+      if (appRoots.has(id)) continue;
+      try { if (!(await kids(id)).length) { await call(`${DRIVE}/files/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); } } catch (e) { console.error(e); }
+    }
+  }
+  return { copied, skipped, trashed, failed, oldDoc };
+}
+
+const api_ = { status, signIn, signOut, connectDrive, ensureFolders, list, listTree, download, upload, trash, folderLink, getProfile, saveProfile, listLessons, saveLesson, lessonId, scanDriveTree, saveDebug, pick, children, isFolder, adoptManualFiles, DriveAuthError, SUB };
 window.KHCloud = api_;
 init().catch((e) => { console.error(e); state = 'off'; emit(); });
