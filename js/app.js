@@ -508,6 +508,17 @@
     cloudSay(stopped ? 'Đã dừng. Đang tải những gì đã chọn…' : 'Đã chọn xong. Đang tải giáo án về máy…');
     await syncDrive(true);
   }
+  /** File đã kéo tay vào KeHoachGiangDay trên Drive → bản do trang tạo (giữ thư mục), bản gốc vào Thùng rác; rồi đồng bộ. Dùng được trên iPad. */
+  async function adoptFromDrive() {
+    if (!confirm('Chuyển giáo án (và thời khóa biểu, Phụ lục III) mà bạn đã kéo thẳng vào thư mục KeHoachGiangDay trên Google Drive, để trang đọc được trên mọi máy.\n\n• Google sẽ hỏi quyền xem và sửa Google Drive, chỉ dùng cho lần này. Nếu thấy “ứng dụng chưa được xác minh”: bấm Nâng cao → Đi tới trang.\n• Trang sao chép từng file vào thư mục của trang, giữ nguyên tên thư mục (TOÁN 6, Tin6…).\n• Có thể mất vài phút, để nguyên trang cho tới khi xong.')) return;
+    const trash = confirm('Sao chép xong thì chuyển BẢN GỐC vào Thùng rác của Drive (khôi phục được trong 30 ngày) để không bị hai bộ file trùng tên?\n\nOK: chuyển vào Thùng rác  ·  Huỷ: giữ bản gốc');
+    const r = await C().adoptManualFiles((m) => cloudSay(m), trash);
+    await syncDrive(true);
+    const msg = 'Đã chuyển ' + r.copied + ' file' + (r.trashed ? ', đưa ' + r.trashed + ' bản gốc vào Thùng rác' : '') + '.' +
+      (r.failed.length ? '\nChưa chuyển được ' + r.failed.length + ' file (bấm lại nút để thử tiếp): ' + r.failed.slice(0, 5).join(', ') + (r.failed.length > 5 ? '…' : '') : '') +
+      (r.oldDoc.length ? '\nFile .doc cũ trang không đọc được, cần mở bằng Word và Lưu thành .docx: ' + r.oldDoc.join(', ') : '');
+    cloudSay(msg.split('\n')[0], r.failed.length ? 'err' : 'ok'); alert(msg);
+  }
   async function syncDrive(manual) {
     if (syncing || !cloudOn()) return; syncing = true;
     try {
@@ -575,6 +586,7 @@
     show('btn-drive', s.state === 'in' && !s.drive);
     show('btn-sync', s.state === 'in' && s.drive);
     show('btn-pick', s.state === 'in' && s.drive);
+    show('btn-adopt', s.state === 'in' && s.drive);
     show('lnk-drive', s.state === 'in' && s.drive);
     show('btn-logout', s.state === 'in');
     show('btn-debug', s.state === 'in');
@@ -597,6 +609,7 @@
     on('btn-drive').onclick = act(() => C().connectDrive());
     on('btn-sync').onclick = act(() => syncDrive(true));
     on('btn-pick').onclick = act(pickFromDrive);
+    on('btn-adopt').onclick = act(adoptFromDrive);
     on('btn-debug').onclick = act(sendDebug);
     on('btn-logout').onclick = act(async () => { if (confirm('Đăng xuất? Dữ liệu đã tải về máy này vẫn giữ lại.')) await C().signOut(); });
     let tm = 0;
