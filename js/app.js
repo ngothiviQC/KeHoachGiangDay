@@ -521,11 +521,20 @@
       (r.oldDoc.length ? '\nFile .doc cũ trang không đọc được, cần mở bằng Word và Lưu thành .docx: ' + r.oldDoc.join(', ') : '');
     cloudSay(msg.split('\n')[0], r.failed.length ? 'err' : 'ok'); alert(msg);
   }
+  let autoAdopted = false;
   async function syncDrive(manual) {
     if (syncing || !cloudOn()) return; syncing = true;
     try {
       cloudSay('Đang đồng bộ với Google Drive…');
       const f = await C().ensureFolders();
+      // File kéo tay vào Drive (giáo án, slide…): tự chuyển cho trang đọc được, một lần mỗi lần mở trang. Giữ bản gốc, không tự đưa vào Thùng rác.
+      if (!autoAdopted || manual) {
+        autoAdopted = true;
+        try {
+          const r = await C().adoptManualFiles((m) => cloudSay(m), false, true);
+          if (r && (r.copied || r.linked)) cloudSay('Đã nhận ' + r.copied + ' file kéo tay từ Drive' + (r.linked ? ', gắn ' + r.linked + ' slide vào bài dạy' : '') + '.', 'ok');
+        } catch (e) { console.error(e); }
+      }
       const [ga, ng] = await Promise.all([C().listTree(f.giaoan), C().list(f.nguon)]);
       const want = new Map();                                    // khóa IndexedDB -> file trên Drive
       ga.filter((x) => /\.docx$/i.test(x.name)).forEach((x) => want.set('f:' + (x.dir ? x.dir + '/' : '') + nfc(x.name), x));

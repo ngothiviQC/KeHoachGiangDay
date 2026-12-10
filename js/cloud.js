@@ -14,6 +14,7 @@ const SDK = `https://www.gstatic.com/firebasejs/${V}`;
 const DRIVE = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const FULL_SCOPE = 'https://www.googleapis.com/auth/drive';   // đọc được file kéo tay vào Drive; xin ngay lúc đăng nhập để trang tự chuyển (adoptManualFiles)
 const FOLDER = 'application/vnd.google-apps.folder';
 const APPDIR = 'appdir';  // appProperties.kind của thư mục con do trang tạo (phân biệt với thư mục kéo tay cùng tên)
 const ROOT_NAME = 'KeHoachGiangDay';
@@ -46,7 +47,7 @@ async function init() {
     popupRedirectResolver: authM.browserPopupRedirectResolver,
   });
   const provider = new authM.GoogleAuthProvider();
-  provider.addScope(SCOPE);
+  provider.addScope(SCOPE); provider.addScope(FULL_SCOPE);
   provider.setCustomParameters({ prompt: 'select_account' });
   fb = { auth: authM, fs: fsM, a, db: fsM.getFirestore(app), provider };
   authM.onAuthStateChanged(a, (u) => {
@@ -348,7 +349,15 @@ export async function children(folderId) {
 export const isFolder = (x) => x.mimeType === FOLDER;
 
 // ------------------------------------------------------------------ chuyển file kéo tay vào trang (dùng được trên iPad, không cần Picker)
-const FULL_SCOPE = 'https://www.googleapis.com/auth/drive';
+const fullCache = new Map();
+/** Mã truy cập này có quyền Drive đầy đủ không (người dùng có thể bỏ tick ở màn hình cấp quyền). */
+async function hasFullAccess(t) {
+  if (!fullCache.has(t)) {
+    fullCache.set(t, fetch('https://oauth2.googleapis.com/tokeninfo?access_token=' + encodeURIComponent(t))
+      .then((r) => r.json()).then((j) => String(j.scope || '').split(' ').includes(FULL_SCOPE)).catch(() => false));
+  }
+  return fullCache.get(t);
+}
 const isDocx = (n) => /\.docx$/i.test(n) && !/^~\$/.test(n);
 const SLIDE_MIME = /^application\/(vnd\.openxmlformats-officedocument\.presentationml\.presentation|vnd\.ms-powerpoint|pdf|vnd\.oasis\.opendocument\.presentation|vnd\.google-apps\.presentation)$/;
 const isSlide = (x) => SLIDE_MIME.test(x.mimeType || '') || /\.(pptx?|ppsx|odp|pdf)$/i.test(x.name);
@@ -367,12 +376,16 @@ const kindOfSource = (n) => {
  * Chạy lại an toàn: file trùng tên đã có trong thư mục đích thì bỏ qua.
  * progress(msg). Trả về { copied, skipped, trashed, failed:[tên], oldDoc:[tên .doc] }.
  */
-export async function adoptManualFiles(progress, trashOriginals) {
+export async function adoptManualFiles(progress, trashOriginals, silent) {
   if (!fb || !fb.a.currentUser) throw new Error('Chưa đăng nhập.');
   const f = await ensureFolders();
-  const p = new fb.auth.GoogleAuthProvider(); p.addScope(FULL_SCOPE); p.setCustomParameters({ prompt: 'consent' });
-  let t;
-  try { t = fb.auth.GoogleAuthProvider.credentialFromResult(await fb.auth.reauthenticateWithPopup(fb.a.currentUser, p)).accessToken; } catch (e) { throw new Error(authMsg(e)); }
+  // Đã đăng nhập với quyền Drive đầy đủ thì dùng luôn mã đó (tự động, không hiện cửa sổ); không thì (nút bấm tay) xin quyền một lần
+  let t = token();
+  if (!(t && await hasFullAccess(t))) {
+    if (silent) return null;
+    const p = new fb.auth.GoogleAuthProvider(); p.addScope(FULL_SCOPE); p.setCustomParameters({ prompt: 'consent' });
+    try { t = fb.auth.GoogleAuthProvider.credentialFromResult(await fb.auth.reauthenticateWithPopup(fb.a.currentUser, p)).accessToken; } catch (e) { throw new Error(authMsg(e)); }
+  }
   const call = async (url, opt = {}) => {
     const r = await fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + t } });
     if (!r.ok) {
