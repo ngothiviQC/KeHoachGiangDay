@@ -510,22 +510,29 @@
   }
   /** File đã kéo tay vào KeHoachGiangDay trên Drive → bản do trang tạo (giữ thư mục), bản gốc vào Thùng rác; rồi đồng bộ. Dùng được trên iPad. */
   async function adoptFromDrive() {
-    if (!confirm('Chuyển giáo án, thời khóa biểu, Phụ lục III và slide (thư mục slide) mà bạn đã kéo thẳng vào thư mục KeHoachGiangDay trên Google Drive, để trang đọc được trên mọi máy.\n\n• Google sẽ hỏi quyền xem và sửa Google Drive, chỉ dùng cho lần này. Nếu thấy “ứng dụng chưa được xác minh”: bấm Nâng cao → Đi tới trang.\n• Trang sao chép từng file vào thư mục của trang, giữ nguyên tên thư mục (TOÁN 6, Tin6…).\n• Có thể mất vài phút, để nguyên trang cho tới khi xong.')) return;
+    if (!confirm('Chuyển giáo án, thời khóa biểu, Phụ lục III mà bạn đã kéo thẳng vào thư mục KeHoachGiangDay trên Google Drive, để trang đọc được trên mọi máy.\n\n• Google sẽ hỏi quyền xem và sửa Google Drive, chỉ dùng cho lần này. Nếu thấy “ứng dụng chưa được xác minh”: bấm Nâng cao → Đi tới trang.\n• Trang sao chép từng file vào thư mục của trang, giữ nguyên tên thư mục (TOÁN 6, Tin6…).\n• Có thể mất vài phút, để nguyên trang cho tới khi xong.')) return;
     const trash = confirm('Sao chép xong thì chuyển BẢN GỐC vào Thùng rác của Drive (khôi phục được trong 30 ngày) để không bị hai bộ file trùng tên?\n\nOK: chuyển vào Thùng rác  ·  Huỷ: giữ bản gốc');
     const r = await C().adoptManualFiles((m) => cloudSay(m), trash);
     await syncDrive(true);
     const msg = 'Đã chuyển ' + r.copied + ' file' + (r.trashed ? ', đưa ' + r.trashed + ' bản gốc vào Thùng rác' : '') + '.' +
       (r.failed.length ? '\nChưa chuyển được ' + r.failed.length + ' file (bấm lại nút để thử tiếp): ' + r.failed.slice(0, 5).join(', ') + (r.failed.length > 5 ? '…' : '') : '') +
-      (r.linked ? '\nĐã gắn ' + r.linked + ' slide vào bài dạy (xem ở Thư viện bài dạy).' : '') +
-      (r.unmatched && r.unmatched.length ? '\n' + r.unmatched.length + ' slide chưa gắn được vì tên không trùng giáo án nào (đặt tên slide giống tên giáo án, hoặc gắn tay trong Thư viện): ' + r.unmatched.slice(0, 5).join(', ') + (r.unmatched.length > 5 ? '…' : '') : '') +
       (r.oldDoc.length ? '\nFile .doc cũ trang không đọc được, cần mở bằng Word và Lưu thành .docx: ' + r.oldDoc.join(', ') : '');
     cloudSay(msg.split('\n')[0], r.failed.length ? 'err' : 'ok'); alert(msg);
   }
+  let autoAdopted = false;
   async function syncDrive(manual) {
     if (syncing || !cloudOn()) return; syncing = true;
     try {
       cloudSay('Đang đồng bộ với Google Drive…');
       const f = await C().ensureFolders();
+      // File kéo tay vào Drive (giáo án, slide…): tự chuyển cho trang đọc được, một lần mỗi lần mở trang. Giữ bản gốc, không tự đưa vào Thùng rác.
+      if (!autoAdopted || manual) {
+        autoAdopted = true;
+        try {
+          const r = await C().adoptManualFiles((m) => cloudSay(m), false, true);
+          if (r && r.copied) cloudSay('Đã nhận ' + r.copied + ' file kéo tay từ Drive.', 'ok');
+        } catch (e) { console.error(e); }
+      }
       const [ga, ng] = await Promise.all([C().listTree(f.giaoan), C().list(f.nguon)]);
       const want = new Map();                                    // khóa IndexedDB -> file trên Drive
       ga.filter((x) => /\.docx$/i.test(x.name)).forEach((x) => want.set('f:' + (x.dir ? x.dir + '/' : '') + nfc(x.name), x));
