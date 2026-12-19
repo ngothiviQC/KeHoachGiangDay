@@ -18,14 +18,14 @@ Cách lập tự động (`js/auto.js`): lọc tiết của giáo viên trong th
 Bản deploy trên Firebase có nút **Đăng nhập bằng Google**. Sau khi đăng nhập:
 - Giáo án, thời khóa biểu, kế hoạch giáo dục tải lên được lưu vào **Google Drive của chính bạn** (thư mục `KeHoachGiangDay/`). Mở trang trên máy khác (iPad) thì trang tự tải về.
 - Trang chỉ xin quyền `drive.file`: chỉ thấy file nó tự tạo, không đọc phần còn lại của Drive.
-- **Thư viện bài dạy** (`thuvien.html`): xem giáo án, gắn slide (link Google Slides/Drive hoặc tải file lên Drive) và video (YouTube/Drive), **▶ Chiếu** toàn màn hình để đưa lên tivi.
+- **Thư viện bài dạy** (tab thứ hai): xem giáo án, gắn slide (link Google Slides/Drive hoặc tải file lên Drive) và video (YouTube/Drive), **▶ Chiếu** toàn màn hình để đưa lên tivi.
 - **Lưu vào Google Drive**: lưu file kế hoạch tuần vào `KeHoachGiangDay/kehoach/`.
 
 Không có `js/firebase-config.js` (chạy trên máy, GitHub Pages) thì trang chạy như trước, dữ liệu chỉ lưu trên máy. Cách tạo project, bật Drive API, GitHub Secrets và CI/CD: xem [docs/firebase.md](docs/firebase.md).
 
 ## Cấu trúc
-- `index.html`, `css/style.css`, `js/app.js` — giao diện Kế hoạch tuần (đồng bộ Drive khi đăng nhập).
-- `thuvien.html`, `css/thuvien.css`, `js/library.js` — Thư viện bài dạy: giáo án, slide, video, chế độ chiếu.
+- `index.html`, `css/style.css` — ứng dụng một trang, 4 tab: **Tuần này** (lịch tiết + giáo án/slide/video, ▶ Chiếu), **Thư viện bài dạy** (+ chi tiết bài `#/bai/<khóa>`), **Kế hoạch tuần** (xem trước + xuất Word), **Dữ liệu** (nạp file, đồng bộ Drive); màn hình đăng nhập và chế độ chiếu nằm trong cùng trang. `thuvien.html` chỉ chuyển hướng về `#/thu-vien`.
+- `js/shell.js` — đăng nhập, định tuyến theo `#/…`, menu tài khoản; `js/week.js` — tab Tuần này; `js/library.js` — thư viện, chi tiết bài, chế độ chiếu; `js/app.js` — nạp dữ liệu, lập tuần, xem trước / xuất Word, đồng bộ Drive (cung cấp `window.KHApp` cho các tab khác).
 - `js/cloud.js` — Firebase Auth (Google) + Google Drive REST + Firestore; `js/firebase-config.js` sinh khi deploy (mẫu: `js/firebase-config.example.js`).
 - `firebase.json`, `firestore.rules`, `.github/workflows/` — Hosting, quy tắc Firestore, CI (`ci.yml`) và deploy (`deploy.yml`).
 - `js/builder.js` — ghép file .docx (xử lý OOXML, chép ảnh/biểu đồ, chuẩn hoá cỡ chữ, giãn dòng, bề rộng bảng theo biểu mẫu).

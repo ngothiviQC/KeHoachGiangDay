@@ -5,7 +5,9 @@
   "scripts": {
     "check": "node tools/check.mjs",
     "test": "node tests/all-weeks.js && node tests/auto-test.js && node tests/slide-match-test.js",
-    "ci": "npm run check && npm test"
+    "ci": "npm run check && npm test",
+    "test:ui": "node tests/ui-layout.js",
+    "verify": "npm run check && npm test && npm run test:ui"
   },
   "repository": {
     "type": "git",
@@ -23,7 +25,8 @@
     "docx-preview": "^0.4.1",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.0.1",
-    "jszip": "^3.10.2"
+    "jszip": "^3.10.2",
+    "puppeteer-core": "^26.3.0"
   },
   "private": true,
   "engines": {

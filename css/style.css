@@ -1,74 +1,217 @@
-:root{--bg:#f4f6f8;--card:#fff;--line:#d5dbe1;--ink:#1d2733;--mute:#6b7785;--accent:#1f6feb;--ok:#1a7f37;--err:#c62828}
+/* Kế hoạch giảng dạy — giao diện theo bản thiết kế: nét đậm, nền trắng, nút đen; tối ưu cho iPad ngang */
+:root{
+  --ink:#1b1b1d;--mute:#6b6b72;--line:#2a2a2d;--soft:#d6d6db;--fill:#f4f4f6;--bg:#fff;
+  --ok:#17883a;--okbg:#eaf6ee;--warn:#b45309;--err:#c62828;--accent:#1b1b1d;
+  --r:12px;--bw:1.5px;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
-header{padding:20px 24px 4px}header h1{margin:0;font-size:24px}header p{margin:4px 0 0;color:var(--mute)}
-main{max-width:1280px;margin:0 auto;padding:12px 24px 24px}
-footer{text-align:center;color:var(--mute);padding:16px;font-size:13px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:14px 0}
-.card h2{margin:0 0 10px;font-size:17px}.card h2 small{font-weight:400;color:var(--mute);font-size:13px}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:800px){.grid2{grid-template-columns:1fr}}
-.row{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}
-label{display:inline-flex;gap:6px;align-items:center}
-input[type=text],input[type=date],select,textarea{font:inherit;border:1px solid var(--line);border-radius:6px;padding:4px 7px;background:#fff;max-width:100%}
-.btn{display:inline-block;background:var(--accent);color:#fff;border:0;border-radius:7px;padding:7px 14px;cursor:pointer;font:inherit}
-.btn.ghost{background:#fff;color:var(--accent);border:1px solid var(--accent)}
-.btn.primary{font-size:16px;padding:10px 22px;background:var(--ok)}
-.btn:disabled{opacity:.5;cursor:default}
-.status{margin-top:6px;color:var(--mute);font-size:14px}.status.ok{color:var(--ok)}.status.err{color:var(--err);white-space:pre-wrap}
-.muted{color:var(--mute);font-size:14px}
-.tablewrap{overflow-x:auto}
-#tbl-lich{border-collapse:collapse;width:100%;min-width:1000px}
-#tbl-lich th,#tbl-lich td{border:1px solid var(--line);padding:2px 3px;vertical-align:middle}
-#tbl-lich th{background:#eaf1fb;font-size:13px}
-#tbl-lich td.day{font-weight:700;text-align:center;background:#f7f9fb;white-space:nowrap}
-#tbl-lich td.sess{text-align:center;background:#f7f9fb;font-size:13px}
-#tbl-lich input,#tbl-lich select{width:100%;border:0;background:transparent;padding:3px 4px}
-#tbl-lich input:focus,#tbl-lich select:focus{background:#fffbe6;outline:1px solid var(--accent)}
-#tbl-lich .c-mon{width:104px}.c-tiet{width:48px}.c-lop{width:52px}.c-ppct{width:62px}.c-dd{width:62px}.c-gc{width:90px}.c-ga{width:210px}
-.lesson{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0;background:#fbfcfd}
-.lesson h3{margin:0 0 6px;font-size:15px}.lesson .tag{font-size:12px;background:#eaf1fb;color:var(--accent);border-radius:10px;padding:1px 8px;margin-left:6px}
-.lesson .fields{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 14px}@media(max-width:800px){.lesson .fields{grid-template-columns:1fr}}
-.lesson .fields label{display:flex;flex-direction:column;align-items:stretch;gap:2px;font-size:13px;color:var(--mute)}
-.lesson .fields input{color:var(--ink);font-size:14px}
-.lesson .mode{display:flex;gap:14px;align-items:center;margin-bottom:6px}
-.lesson .mode input[type=number]{width:60px}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 [hidden]{display:none!important}
-.login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
-.loginbox{width:min(420px,100%);display:flex;flex-direction:column;gap:12px}
-.loginbox h1{margin:0;font-size:22px}
-.loginbox label{display:flex;flex-direction:column;gap:4px;font-size:14px}
-.loginbox input{padding:8px 10px;font-size:16px}
-.link{background:none;border:0;color:var(--accent);cursor:pointer;font:inherit;text-decoration:underline;padding:0 4px}
-.adv{margin-top:10px}.adv summary{cursor:pointer;color:var(--accent)}.adv .btn{margin:4px 6px 4px 0}
-.preview{background:#e9edf2;padding:12px;overflow:auto;max-height:80vh;border-radius:8px}
-.preview .docx-wrapper{background:transparent!important;padding:0!important}
+a{color:inherit}
+h1,h2,h3{margin:0}
+.grow{flex:1}
+.muted{color:var(--mute);font-size:14px}
+.hint{font-size:12.5px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}
+.status{font-size:14px;color:var(--mute);margin:0}.status.ok{color:var(--ok)}.status.err{color:var(--err);white-space:pre-wrap}
+.st{font-size:13.5px;color:var(--mute)}.st.ok{color:var(--ok)}.st.bad{color:var(--err)}
+.tablewrap{overflow-x:auto}
 
-.needs{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:800px){.needs{grid-template-columns:1fr}}
-.need{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fbfcfd}
-.need h3,.chk-title{margin:0 0 4px;font-size:15px}.need p{margin:4px 0 8px;font-size:14px}
-.need .btn{margin:2px 6px 2px 0}.ex{margin:4px 0 10px;padding-left:18px;font-size:13px;color:var(--mute)}.ex b{color:var(--ink)}
-.checklist{list-style:none;padding:0;margin:6px 0 12px}.checklist li{padding:2px 0 2px 26px;position:relative;font-size:14px}
-.checklist li::before{position:absolute;left:0;content:"✔";color:var(--ok);font-weight:700}
-.checklist li.warn::before{content:"!";color:#b26a00}.checklist li.bad::before{content:"✘";color:var(--err)}
+/* ---------- khởi động / đăng nhập ---------- */
+.splash{position:fixed;inset:0;display:none;align-items:center;justify-content:center;color:var(--mute)}
+.boot .splash{display:flex}
+.boot #app,.boot #login{display:none!important}
+.login{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px}
+.login-card{width:min(520px,100%);border:2px solid var(--line);border-radius:16px;padding:44px 40px 36px;text-align:center;background:#fff}
+.login-card h1{font-size:30px;letter-spacing:-.01em}
+.login-sub{margin:14px 0 30px;color:var(--mute);font-size:18px}
+.login-note{margin:18px 0 0;color:var(--mute);font-size:14.5px}
+.login-msg{margin:12px 0 0;min-height:1.3em;color:var(--err);font-size:14px}
+.login-perm{width:min(480px,100%);border:2px dashed var(--soft);border-radius:14px;padding:14px 18px;font-size:14px;color:#3a3a40}
+.login-perm p{margin:4px 0 0;color:var(--mute)}
+.g{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#fff;color:var(--ink);font-weight:800;font-size:14px;margin-right:6px}
 
-/* Nạp dữ liệu: lưới 3 cột (nút chính | nút chọn file | trạng thái), dòng gợi ý nằm dưới, thẳng cột */
-.upl{display:flex;flex-direction:column;gap:14px;margin:8px 0 12px}
-.uplrow{display:grid;grid-template-columns:220px 140px minmax(0,1fr);gap:4px 12px;align-items:center}
-.uplrow .btn{white-space:nowrap;line-height:1.3;text-align:center;box-sizing:border-box;width:100%;padding:8px 12px;border:1px solid transparent}
-.uplrow .btn.ghost{border-color:var(--accent)}
-.uplrow .hint{grid-column:1/-1;font-size:12.5px;color:var(--mute)}
-.st{font-size:13.5px;color:var(--mute)}.st.ok{color:#2e7d32}.st.bad{color:#c62828}
-/* Giáo viên và tuần: nhãn một cột, ô nhập một cột */
-.form{display:grid;grid-template-columns:130px minmax(0,460px);gap:10px 12px;align-items:center}
-.form>label{justify-self:start}
-.form input[type=text],.form input[type=date],.form select{width:100%;box-sizing:border-box;padding:7px 9px}
-.form .inl{display:flex;align-items:center;gap:12px}.form .inl select{width:90px}
-@media(max-width:620px){.uplrow{grid-template-columns:1fr 1fr}.uplrow .st{grid-column:1/-1}.form{grid-template-columns:1fr}}
-#btn-preview,#btn-export{font-size:15px;padding:10px 22px;min-width:190px;text-align:center;box-sizing:border-box}
-/* Thanh điều hướng + tài khoản Google (Firebase) */
-.topnav{display:flex;gap:6px;margin-bottom:10px}
-.topnav a{padding:5px 14px;border:1px solid var(--line);border-radius:16px;color:var(--ink);text-decoration:none;font-size:14px;background:#fff}
-.topnav a.act{background:var(--ink);color:#fff;border-color:var(--ink)}
-.acct{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin:10px 0 0;padding:8px 12px;background:#fff;border:1px solid var(--line);border-radius:10px}
-.acct-who{font-weight:600}.acct .btn{padding:6px 12px;font-size:14px;text-decoration:none}
-.acct-msg{flex-basis:100%;font-size:13px;color:var(--mute)}.acct-msg:empty{display:none}.acct-msg.ok{color:var(--ok)}.acct-msg.err{color:var(--err)}
+/* ---------- nút ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#fff;color:var(--ink);border:var(--bw) solid var(--line);border-radius:10px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;line-height:1.2;min-height:40px;-webkit-tap-highlight-color:transparent}
+.btn:hover{background:var(--fill)}
+.btn.dark{background:var(--ink);color:#fff;border-color:var(--ink)}.btn.dark:hover{background:#38383d}
+.btn.ghost{border-color:var(--soft);color:var(--mute);font-weight:500}
+.btn.sm{padding:5px 12px;font-size:13.5px;min-height:32px;border-radius:9px}
+.btn.xl{width:100%;padding:13px 18px;font-size:16px;min-height:50px}
+.btn.pill{border-radius:999px}
+.btn.icon{width:40px;padding:0;font-size:20px;font-weight:500}.btn.icon.sm{width:32px;font-size:15px}
+.btn:disabled,.btn[aria-disabled=true]{opacity:.45;cursor:default;pointer-events:none}
+.link{background:none;border:0;color:var(--mute);cursor:pointer;font:inherit;font-size:13.5px;text-decoration:underline;padding:4px}
+.link:hover{color:var(--ink)}
+
+/* ---------- khung trên cùng ---------- */
+.top{display:flex;align-items:center;gap:22px;padding:14px 24px;border-bottom:2px solid var(--line);position:sticky;top:0;background:#fff;z-index:20}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.01em;white-space:nowrap}
+.nav{display:flex;gap:8px;flex-wrap:wrap;flex:1}
+.nav a{padding:9px 20px;border:var(--bw) solid var(--soft);border-radius:999px;text-decoration:none;font-size:16px;color:#3a3a40;background:#fff;white-space:nowrap}
+.nav a:hover{border-color:var(--line)}
+.nav a.act{background:var(--ink);color:#fff;border-color:var(--ink)}
+.acct{position:relative;display:flex;align-items:center;gap:8px}
+.avatar{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);background:#fff;font:inherit;font-weight:800;font-size:18px;cursor:pointer;text-transform:uppercase}
+.avatar:hover,.avatar[aria-expanded=true]{background:var(--ink);color:#fff}
+.menu{position:absolute;right:0;top:52px;min-width:240px;background:#fff;border:2px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.14);z-index:30}
+.menu-who{padding:10px 12px;font-weight:700;border-bottom:1px solid var(--soft);margin-bottom:4px;word-break:break-word}
+.menu-item{display:block;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:10px 12px;font:inherit;cursor:pointer;text-decoration:none}
+.menu-item:hover{background:var(--fill)}
+.banner{display:flex;align-items:center;gap:12px;padding:8px 24px;background:var(--fill);border-bottom:1px solid var(--soft);font-size:14px}
+.acct-msg{flex:1}.acct-msg.ok{color:var(--ok)}.acct-msg.err{color:var(--err)}
+main{padding:0 0 90px}
+footer{text-align:center;color:var(--mute);padding:14px 16px 24px;font-size:12.5px}
+.view{padding:18px 24px}
+
+/* ---------- 2 · Tuần này ---------- */
+.wk-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.wk-title{font-size:26px;letter-spacing:-.01em}
+.wk-range{color:var(--mute);font-size:18px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:var(--bw) solid var(--soft);border-radius:999px;padding:5px 14px;background:#fff;font:inherit;font-size:14px;color:#3a3a40;cursor:pointer}
+.chip.on{border-color:var(--line);color:var(--ink);font-weight:600}
+.chip:not(.on){opacity:.55;text-decoration:line-through}
+.week-grid{display:grid;grid-template-columns:repeat(var(--days,5),minmax(0,1fr));gap:14px;align-items:start}
+.day{display:flex;flex-direction:column;gap:12px;min-width:0}
+.day-h{text-align:center;font-weight:700;font-size:17px;padding:10px 6px;border-bottom:3px solid var(--line);border-radius:8px 8px 0 0}
+.day-h small{display:block;font-weight:500;font-size:12.5px;color:var(--mute)}
+.day.today .day-h{background:var(--ink);color:#fff;border-radius:8px}.day.today .day-h small{color:#cfcfd6}
+.pc{border:2px solid var(--line);border-radius:12px;padding:10px 11px;background:#fff;display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
+.pc:hover{background:#fafafb}
+.pc.light{border-color:var(--soft);cursor:default}.pc.light:hover{background:#fff}
+.pc-meta{color:var(--mute);font-size:13.5px}
+.pc-title{font-weight:700;font-size:15px;line-height:1.3;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.pc-chips{display:flex;gap:6px;flex-wrap:wrap}
+.mk{border:var(--bw) solid var(--soft);border-radius:8px;background:#fff;color:#a0a0a8;font:inherit;font-size:13px;padding:3px 9px;cursor:pointer}
+.mk.ok{border-color:var(--ok);color:var(--ok);font-weight:600}
+.mk.no{cursor:default}
+.mk.miss{color:#8a8a92}
+.pc-act{display:flex;gap:6px;flex-wrap:wrap}
+.pc-act .btn{min-height:34px;padding:5px 14px;font-size:14px}
+.empty{border:2px dashed var(--soft);border-radius:14px;padding:34px 20px;text-align:center;margin:20px 0}
+.empty h3{font-size:18px;margin-bottom:6px}.empty p{margin:0 0 16px;color:var(--mute)}
+.empty-line{color:var(--mute);padding:14px 4px}
+.bar{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;gap:12px;padding:12px 24px;background:#fff;border-top:2px solid var(--line);z-index:15}
+.bar-stats{flex:1;font-size:16px}.bar-stats b{margin-right:6px}
+.bar .status{max-width:32ch}
+
+/* ---------- 3 · Thư viện ---------- */
+.lib{display:grid;grid-template-columns:220px minmax(0,1fr);gap:0;align-items:start;margin:-18px -24px;min-height:calc(100vh - 140px)}
+.side{padding:22px 24px;border-right:2px solid var(--line);align-self:stretch;display:flex;flex-direction:column;gap:22px}
+.side h3{font-size:17px;margin-bottom:8px}
+.ck{display:flex;align-items:center;gap:9px;padding:4px 0;font-size:15.5px;cursor:pointer}
+.ck input{width:20px;height:20px;accent-color:var(--ink);flex:none}
+.ck .n{color:var(--mute);font-size:13px}
+.lib-main{padding:18px 24px;min-width:0}
+.lib-tools{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.lib-tools input[type=search]{flex:1;min-width:180px;border:2px solid var(--line);border-radius:12px;padding:11px 14px;font:inherit;font-size:16px;background:#fff}
+.lib-tools .btn{min-height:46px}
+#tbl{width:100%;border-collapse:collapse;font-size:15.5px}
+#tbl th{text-align:left;font-weight:700;padding:10px 10px;border-bottom:2px solid var(--line);white-space:nowrap}
+#tbl td{padding:12px 10px;border-bottom:1px solid var(--soft);vertical-align:middle}
+#tbl .c{text-align:center;width:84px}
+#tbl tbody tr{cursor:pointer}#tbl tbody tr:hover{background:var(--fill)}
+#tbl .t{font-weight:500}#tbl .sub{font-size:12.5px;color:var(--mute)}
+.yes{color:var(--ok);font-weight:800}.no{color:#b8b8bf}
+#tbl td.act{width:96px;text-align:right}
+#count{margin:12px 2px}
+
+/* ---------- 4 · Chi tiết bài ---------- */
+.dhead{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.dhead h2{font-size:20px}.d-sub{color:var(--mute);font-size:17px}
+.dbody{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+.dleft{border:2px solid var(--line);border-radius:14px;overflow:hidden;background:#fff}
+.tabs{display:flex;gap:2px;padding:10px 10px 0;border-bottom:2px solid var(--line)}
+.tabs button{font:inherit;font-size:16px;border:2px solid transparent;border-bottom:0;background:none;padding:9px 22px;border-radius:10px 10px 0 0;color:var(--mute);cursor:pointer;margin-bottom:-2px}
+.tabs button.act{border-color:var(--line);color:var(--ink);font-weight:700;background:#fff}
+.dview{min-height:62vh;background:#eceef1;padding:12px}
+.dview iframe{width:100%;height:70vh;border:0;background:#fff;border-radius:6px}
+.dview .docx-wrapper,.preview .docx-wrapper{background:transparent!important;padding:0!important}
+.dview .muted,.dview .status{padding:10px 4px}
+.dright{display:flex;flex-direction:column;gap:12px}
+.att{border:2px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.att.dashed{border-style:dashed;border-color:var(--soft)}
+.att-h{display:flex;justify-content:space-between;align-items:center;font-size:17px}
+.tick{color:var(--ok);font-weight:800;font-size:20px}.tick.no{color:#b8b8bf}
+.att-v{overflow-wrap:anywhere;font-size:14px}
+.att-b{display:flex;gap:8px;flex-wrap:wrap}
+.att-edit{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.att input[type=url],.att textarea{width:100%;border:var(--bw) solid var(--soft);border-radius:9px;padding:8px 10px;font:inherit;font-size:14px;background:#fff}
+.att input:focus,.att textarea:focus,.lib-tools input:focus,.box input:focus,.box select:focus{outline:none;border-color:var(--line)}
+.att-save{display:flex;align-items:center;gap:12px}
+
+/* ---------- 6 · Kế hoạch tuần ---------- */
+.kh{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:start}
+.kh-side{display:flex;flex-direction:column;gap:12px;min-width:0}.kh-main,.dleft,.dright{min-width:0}
+.box{border:2px solid var(--line);border-radius:14px;padding:14px 16px;background:#fff}
+.box h3{font-size:17px;margin-bottom:8px}.box h3 small{font-weight:400;color:var(--mute);font-size:13px}
+.box input[type=text],.box input[type=date],.box select{font:inherit;border:var(--bw) solid var(--line);border-radius:9px;padding:7px 10px;background:#fff;max-width:100%}
+.inl{display:flex;align-items:center;gap:10px}
+.kh-side .btn.xl{margin:0}
+.paper{border:2px solid var(--line);border-radius:14px;background:#eceef1;padding:12px;min-height:70vh}
+.preview .docx-wrapper>section.docx{margin-bottom:12px!important}
+.checklist{list-style:none;padding:0;margin:6px 0 0}
+.checklist li{padding:3px 0 3px 26px;position:relative;font-size:15px}
+.checklist li::before{position:absolute;left:0;content:"✓";color:var(--ok);font-weight:800}
+.checklist li.warn{color:var(--warn)}.checklist li.warn::before{content:"⚠";color:var(--warn)}
+.checklist li.bad{color:var(--err)}.checklist li.bad::before{content:"✕";color:var(--err)}
+#adv{margin-top:14px;display:flex;flex-direction:column;gap:14px}
+#tbl-lich{border-collapse:collapse;width:100%;min-width:1000px}
+#tbl-lich th,#tbl-lich td{border:1px solid var(--soft);padding:2px 3px;vertical-align:middle}
+#tbl-lich th{background:var(--fill);font-size:13px}
+#tbl-lich td.day,#tbl-lich td.sess{font-weight:700;text-align:center;background:var(--fill);white-space:nowrap;font-size:13px}
+#tbl-lich input,#tbl-lich select{width:100%;border:0;background:transparent;padding:3px 4px;font:inherit}
+#tbl-lich input:focus,#tbl-lich select:focus{background:#fffbe6;outline:1px solid var(--line)}
+.c-mon{width:104px}.c-tiet{width:48px}.c-lop{width:52px}.c-ppct{width:62px}.c-dd{width:62px}.c-gc{width:90px}.c-ga{width:210px}
+.lesson{border:1px solid var(--soft);border-radius:10px;padding:10px 12px;margin:10px 0}
+.lesson h3{margin:0 0 6px;font-size:15px}.lesson .tag{font-size:12px;background:var(--fill);border-radius:10px;padding:1px 8px;margin-left:6px}
+.lesson .fields{display:grid;grid-template-columns:repeat(2,1fr);gap:8px 14px}
+.lesson .fields label{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--mute)}
+.lesson .mode{display:flex;gap:14px;align-items:center;margin-bottom:6px}.lesson .mode input[type=number]{width:60px}
+
+/* ---------- Dữ liệu ---------- */
+.data{max-width:920px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.fld{display:flex;flex-direction:column;gap:6px;font-weight:600}
+.fld input{font-weight:400;max-width:460px;padding:9px 12px}
+.upl{display:flex;flex-direction:column;gap:16px;margin:6px 0 12px}
+.uplrow{display:grid;grid-template-columns:200px 150px minmax(0,1fr);gap:6px 12px;align-items:center}
+.uplrow .btn{width:100%}
+.uplrow .hint{grid-column:1/-1}
+
+/* ---------- 5 · Chế độ chiếu ---------- */
+.present{position:fixed;inset:0;background:#0f0f10;z-index:60;display:flex;flex-direction:column;padding:20px 24px 0}
+.stage{position:relative;flex:1;min-height:0;background:#f4f4f5;border-radius:10px;overflow:hidden}
+.stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#f4f4f5}
+.pdoc{position:absolute;inset:0;overflow:auto;background:#eceef1;padding:12px}
+.pbar{display:flex;gap:10px;justify-content:center;align-items:center;padding:14px 8px 18px;flex-wrap:wrap}
+.p-title{color:#aaa;font-size:14px;max-width:34ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0 8px}
+.pb{background:#1d1d1f;color:#f2f2f2;border:2px solid #4a4a50;border-radius:10px;padding:10px 18px;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;min-height:44px;display:inline-flex;align-items:center}
+.pb:hover{border-color:#aaa}.pb.act{background:#fff;color:#111;border-color:#fff}
+
+/* ---------- hộp chọn giáo án ---------- */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70;display:flex;align-items:center;justify-content:center;padding:20px}
+.modal-box{width:min(560px,100%);max-height:84vh;display:flex;flex-direction:column;gap:10px;background:#fff;border:2px solid var(--line);border-radius:16px;padding:16px 18px}
+.modal-h{display:flex;justify-content:space-between;align-items:center}.modal-h h3{font-size:18px}
+#m-q{border:var(--bw) solid var(--line);border-radius:10px;padding:10px 12px;font:inherit}
+.m-list{overflow:auto;display:flex;flex-direction:column;gap:6px}
+.m-item{text-align:left;background:#fff;border:var(--bw) solid var(--soft);border-radius:10px;padding:10px 12px;font:inherit;cursor:pointer}
+.m-item:hover{border-color:var(--line);background:var(--fill)}
+.m-item small{display:block;color:var(--mute)}
+
+/* ---------- màn hình hẹp ---------- */
+@media(max-width:1000px){
+  .top{flex-wrap:wrap;gap:10px 14px;padding:12px 16px}.nav{order:3;flex-basis:100%}.nav a{padding:8px 16px;font-size:15px}
+  .view{padding:14px 16px}.bar{padding:10px 16px;flex-wrap:wrap}
+  .week-grid{grid-template-columns:repeat(var(--days,5),minmax(168px,1fr))}
+  .lib{grid-template-columns:1fr;margin:-14px -16px}.side{flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:2px solid var(--line);padding:14px 16px;gap:10px 28px}
+  .lib-main{padding:14px 16px}
+  .dbody,.kh{grid-template-columns:minmax(0,1fr)}
+  .uplrow{grid-template-columns:1fr 1fr}.uplrow .st{grid-column:1/-1}
+}
+@media(max-width:640px){
+  .week-grid{grid-template-columns:1fr;zoom:1!important}
+  #tbl th:nth-child(2),#tbl td:nth-child(2){display:none}
+  .bar-stats{flex-basis:100%}
+}
