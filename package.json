@@ -7,7 +7,8 @@
     "test": "node tests/all-weeks.js && node tests/auto-test.js && node tests/slide-match-test.js",
     "ci": "npm run check && npm test",
     "test:ui": "node tests/ui-layout.js",
-    "verify": "npm run check && npm test && npm run test:ui"
+    "test:drive": "node tests/drive-buttons.js",
+    "verify": "npm run check && npm test && npm run test:ui && npm run test:drive"
   },
   "repository": {
     "type": "git",
