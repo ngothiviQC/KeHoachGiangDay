@@ -27,6 +27,7 @@ Làm trên [console.cloud.google.com](https://console.cloud.google.com), chọn 
 2. **APIs & Services → OAuth consent screen** (giao diện mới: *Google Auth Platform*):
    - **Branding**: tên ứng dụng (ví dụ “Kế hoạch giảng dạy”), email hỗ trợ, email liên hệ. *Authorized domains*: `<project-id>.web.app` và `<project-id>.firebaseapp.com` (thêm tên miền riêng nếu có). **Không tải logo lên** (có logo phải xác minh thương hiệu).
    - **Data Access → Add or remove scopes**: thêm `.../auth/drive.file`. Đây là quyền không nhạy cảm nên **không phải nộp xét duyệt**.
+   - Thêm cả `.../auth/drive` (quyền Drive đầy đủ). Trang xin quyền này lúc đăng nhập để tự nhận giáo án, slide… kéo tay vào Drive. Đây là quyền **hạn chế**: app chưa xác minh thì người dùng thấy cảnh báo “ứng dụng chưa được xác minh” (Nâng cao → Đi tới trang), và ở chế độ Testing chỉ **Test users** đăng nhập được. Người không tick ô quyền này vẫn dùng được trang như trước, chỉ không có tự nhận file kéo tay.
    - **Audience**: User type **External** → **Publish app** để chuyển từ *Testing* sang **In production**. Nếu để *Testing* thì khoảng 7 ngày người dùng phải đồng ý lại một lần.
 
 Người dùng chỉ thấy cửa sổ “Cho phép KeHoachGiangDay xem và quản lý các file Drive mà ứng dụng mở hoặc tạo” ở lần đăng nhập đầu. Mã truy cập Drive dùng được khoảng 1 giờ; hết hạn thì trang hiện nút **Kết nối Google Drive** để xin lại (một lần bấm).

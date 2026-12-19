@@ -50,7 +50,11 @@
   let dataSig = ''; let loadNote = '';
 
   const nfc = P.nfc;
-  const say = (el, msg, cls) => { el.textContent = msg; el.className = 'status' + (cls ? ' ' + cls : ''); };
+  const say = (el, msg, cls) => {
+    el.textContent = msg; el.className = 'status' + (cls ? ' ' + cls : '');
+    const mir = el.id === 'st-export' && document.getElementById('wk-msg');   // trang "Tuần này" cũng hiện trạng thái xuất file
+    if (mir) { mir.textContent = msg; mir.className = 'status' + (cls ? ' ' + cls : ''); }
+  };
   const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   const fmtDate = (iso) => { const m = (iso || '').match(/^(\d{4})-(\d\d)-(\d\d)$/); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
   const readBuf = (file) => file.arrayBuffer();
@@ -102,7 +106,8 @@
         s.name += (s.name ? ', ' : '') + rec.name; s.n += r[k].length;
       });
     }
-    for (const c of catalog) { if (c.info.mon === 'Toán') { const inf = await getInfo(c.key); c.sections = (inf && inf.sections) || []; } }
+    const toan = catalog.filter((c) => c.info.mon === 'Toán');            // đọc song song từng nhóm 8 file cho nhanh
+    for (let i = 0; i < toan.length; i += 8) await Promise.all(toan.slice(i, i + 8).map(async (c) => { const inf = await getInfo(c.key); c.sections = (inf && inf.sections) || []; }));
     dataSig = [src.tkb, Object.keys(src.ppct).map((k) => k + src.ppct[k].name).join(','), catalog.length, ownCount].join('|');
   }
   /** Lọc thời khóa biểu theo tên giáo viên đang nhập. */
@@ -118,9 +123,13 @@
     $('dl-ten').innerHTML = names.map((n) => '<option value="' + esc(n) + '"></option>').join('');
     ctx = { tkb, ppct, nSlots, names };
   }
+  let loading = true;
   async function reload() {
+    loading = true;
     try { await loadData(); applyTeacher(); } catch (e) { console.error(e); alert('Không đọc được dữ liệu: ' + e.message); }
+    loading = false;
     renderChecklist(); showWeek();
+    document.dispatchEvent(new Event('kh-data'));
   }
 
   /** Các môn giáo viên dạy theo thời khóa biểu (có tiết trong tuần mẫu). */
@@ -157,16 +166,46 @@
   function showWeek() {
     const rng = P.weekRange(week, DATA.mauTuan.gocTuan1);
     $('week-range').textContent = 'Từ ' + rng.tu + ' đến ' + rng.den;
-    const box = $('notes');
-    if (!ctx || !ctx.tkb || !ctx.nSlots) { box.innerHTML = ''; return; }
-    seedState(); renderLich(); renderLessons();
-    const p = planNow();
-    const items = p.lich.days.reduce((n, d) => n + d.sang.length + d.chieu.length, 0);
+    if (ctx && ctx.tkb && ctx.nSlots) { seedState(); renderLich(); renderLessons(); }
+    renderNotes();
+    document.dispatchEvent(new Event('kh-week'));
+    wantPreview();
+  }
+
+  const MON_LABEL = { 'HĐTNHN': 'HĐTN' };
+  const monLabel = (m) => MON_LABEL[m] || m;
+  /** Các dòng có tiết trong tuần đang chọn: [{day, buoi, row}] (bỏ dòng trống). */
+  function weekRows() {
+    const out = [];
+    if (!st) return out;
+    st.days.forEach((d) => [['sang', 'Sáng'], ['chieu', 'Chiều']].forEach(([k, lab]) => d[k].forEach((row) => { if (row && row.mon) out.push({ day: d, buoi: lab, row }); })));
+    return out;
+  }
+  /** Mục "Kiểm tra" của tab Kế hoạch tuần. */
+  function renderNotes() {
+    const box = $('notes'); if (!box) return;
+    if (loading) { box.innerHTML = '<li class="warn">Đang đọc dữ liệu…</li>'; return; }
+    if (!ctx || !ctx.tkb || !ctx.nSlots) {
+      box.innerHTML = '<li class="bad">' + (tkbTables ? 'Chưa thấy tiết nào của giáo viên này trong thời khóa biểu.' : 'Chưa nạp thời khóa biểu.') + ' Vào tab Dữ liệu để bổ sung.</li>';
+      return;
+    }
     const li = [];
-    li.push('<li>Tuần ' + week + ': ' + items + ' tiết trong lịch báo giảng, ' + p.lessons.length + ' giáo án (' + p.lessons.map((l) => (l.mode === 'sent' ? 'đã gửi tuần ' + l.sentWeek : 'đầy đủ')).join(', ') + ').</li>');
-    p.notes.forEach((n) => li.push('<li class="warn">' + esc(n) + '</li>'));
-    if (!items) li.push('<li class="bad">Không có tiết nào trong tuần này — kiểm tra thời khóa biểu.</li>');
+    li.push('<li>Thời khóa biểu (' + esc(src.tkb || 'đã nạp') + ')</li>');
+    const kinds = SUBJ.filter(([k]) => src.ppct[k]);
+    li.push(kinds.length ? '<li>Kế hoạch giáo dục ' + kinds.length + ' môn</li>' : '<li class="bad">Chưa có kế hoạch giáo dục</li>');
+    const rows = weekRows(); const need = rows.filter((r) => HAS_GA[r.row.mon]); const have = need.filter((r) => r.row.key);
+    if (!rows.length) li.push('<li class="bad">Không có tiết nào trong tuần này, kiểm tra thời khóa biểu.</li>');
+    else li.push('<li' + (have.length < need.length ? ' class="warn"' : '') + '>' + have.length + '/' + need.length + ' tiết có giáo án</li>');
+    need.filter((r) => !r.row.key).forEach((r) => li.push('<li class="warn">Thứ ' + (st.days.indexOf(r.day) + 2) + (r.row.tiet ? ' tiết ' + esc(r.row.tiet) : '') + ' (' + esc(monLabel(r.row.mon)) + (r.row.lop ? ' ' + esc(r.row.lop) : '') + '): chưa có giáo án</li>'));
+    if (!st.edited) (st.notes || []).filter((n) => !/^Chưa thấy giáo án|giáo án cùng loại/.test(n)).forEach((n) => li.push('<li class="warn">' + esc(n) + '</li>'));
     box.innerHTML = li.join('');
+  }
+  /** Bản xem trước tự dựng lại khi dữ liệu / tuần đổi và tab Kế hoạch tuần đang mở. */
+  let pvTimer = 0; let pvSig = ''; let pvSeq = 0;
+  function wantPreview() {
+    clearTimeout(pvTimer);
+    const v = $('v-ke-hoach'); if (!v || v.hidden) return;
+    pvTimer = setTimeout(() => previewDocx({ auto: true }), 350);
   }
 
   /**
@@ -436,21 +475,40 @@
     } finally { btn.disabled = false; }
   }
 
-  async function previewDocx() {
-    const out = $('st-export'); const btn = $('btn-preview'); const box = $('preview');
+  /** Dựng bản xem trước vào #preview. auto = tự chạy khi mở tab / đổi dữ liệu (không hỏi lại, bỏ qua nếu không đổi); không auto = bấm nút. */
+  async function previewDocx(opt) {
+    const auto = !!(opt && opt.auto);
+    const out = $('st-export'); const btn = $('btn-preview'); const box = $('preview'); const empty = $('preview-empty');
+    const seq = ++pvSeq;
     try {
+      if (auto) {
+        if (loading) { empty.hidden = false; empty.textContent = 'Đang đọc dữ liệu…'; return; }
+        const hard = problems().hard;
+        if (hard.length) { box.innerHTML = ''; pvSig = ''; empty.hidden = false; empty.textContent = 'Chưa đủ dữ liệu để xem trước: ' + hard.join(' ✱ '); return; }
+        const sig = [week, $('in-soan').value, user && user.ten, dataSig, st ? JSON.stringify([st.days, st.cfg]) : ''].join('|');
+        if (sig === pvSig) return;
+        empty.hidden = false; empty.textContent = 'Đang dựng bản xem trước…';
+        const data = await buildCurrent();
+        if (seq !== pvSeq) return;                    // đã có lần dựng mới hơn
+        await renderPreview(data, box); empty.hidden = true; pvSig = sig;
+        return;
+      }
       if (!gate(out)) return;
       btn.disabled = true; say(out, 'Đang dựng bản xem trước…');
       const data = await buildCurrent();
-      box.innerHTML = '';
-      if (!window.docx || !window.docx.renderAsync) throw new Error('Thiếu thư viện xem trước (docx-preview).');
-      await window.docx.renderAsync(new Blob([data], { type: DOCX_MIME }), box, null, { className: 'docx', inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: false });
-      $('sec-preview').hidden = false;
-      $('sec-preview').scrollIntoView({ behavior: 'smooth' });
-      say(out, 'Xem trước bên dưới. Hài lòng thì bấm “Xuất file Word”; cần sửa chữ thì sửa tiếp trong Word.', 'ok');
+      await renderPreview(data, box); empty.hidden = true; pvSig = '';
+      say(out, 'Bản xem trước ở bên phải. Hài lòng thì bấm “Xuất file Word”; cần sửa chữ thì sửa tiếp trong Word.', 'ok');
     } catch (e) {
-      console.error(e); say(out, 'Lỗi: ' + (e && e.message ? e.message : e), 'err');
-    } finally { btn.disabled = false; }
+      console.error(e);
+      if (auto) { empty.hidden = false; empty.textContent = 'Không dựng được bản xem trước: ' + (e && e.message ? e.message : e); box.innerHTML = ''; }
+      else say(out, 'Lỗi: ' + (e && e.message ? e.message : e), 'err');
+    } finally { if (btn) btn.disabled = false; }
+  }
+  async function renderPreview(data, box) {
+    if (!window.docx || !window.docx.renderAsync) throw new Error('Thiếu thư viện xem trước (docx-preview).');
+    box.innerHTML = '';
+    await window.docx.renderAsync(new Blob([data], { type: DOCX_MIME }), box, null, { className: 'docx', inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: false });
+    if (window.KHFit) window.KHFit(box);
   }
 
   // ---------------------------------------------------------- Google Drive + Firebase (js/cloud.js)
@@ -510,22 +568,29 @@
   }
   /** File đã kéo tay vào KeHoachGiangDay trên Drive → bản do trang tạo (giữ thư mục), bản gốc vào Thùng rác; rồi đồng bộ. Dùng được trên iPad. */
   async function adoptFromDrive() {
-    if (!confirm('Chuyển giáo án, thời khóa biểu, Phụ lục III và slide (thư mục slide) mà bạn đã kéo thẳng vào thư mục KeHoachGiangDay trên Google Drive, để trang đọc được trên mọi máy.\n\n• Google sẽ hỏi quyền xem và sửa Google Drive, chỉ dùng cho lần này. Nếu thấy “ứng dụng chưa được xác minh”: bấm Nâng cao → Đi tới trang.\n• Trang sao chép từng file vào thư mục của trang, giữ nguyên tên thư mục (TOÁN 6, Tin6…).\n• Có thể mất vài phút, để nguyên trang cho tới khi xong.')) return;
+    if (!confirm('Chuyển giáo án, thời khóa biểu, Phụ lục III mà bạn đã kéo thẳng vào thư mục KeHoachGiangDay trên Google Drive, để trang đọc được trên mọi máy.\n\n• Google sẽ hỏi quyền xem và sửa Google Drive, chỉ dùng cho lần này. Nếu thấy “ứng dụng chưa được xác minh”: bấm Nâng cao → Đi tới trang.\n• Trang sao chép từng file vào thư mục của trang, giữ nguyên tên thư mục (TOÁN 6, Tin6…).\n• Có thể mất vài phút, để nguyên trang cho tới khi xong.')) return;
     const trash = confirm('Sao chép xong thì chuyển BẢN GỐC vào Thùng rác của Drive (khôi phục được trong 30 ngày) để không bị hai bộ file trùng tên?\n\nOK: chuyển vào Thùng rác  ·  Huỷ: giữ bản gốc');
     const r = await C().adoptManualFiles((m) => cloudSay(m), trash);
     await syncDrive(true);
     const msg = 'Đã chuyển ' + r.copied + ' file' + (r.trashed ? ', đưa ' + r.trashed + ' bản gốc vào Thùng rác' : '') + '.' +
       (r.failed.length ? '\nChưa chuyển được ' + r.failed.length + ' file (bấm lại nút để thử tiếp): ' + r.failed.slice(0, 5).join(', ') + (r.failed.length > 5 ? '…' : '') : '') +
-      (r.linked ? '\nĐã gắn ' + r.linked + ' slide vào bài dạy (xem ở Thư viện bài dạy).' : '') +
-      (r.unmatched && r.unmatched.length ? '\n' + r.unmatched.length + ' slide chưa gắn được vì tên không trùng giáo án nào (đặt tên slide giống tên giáo án, hoặc gắn tay trong Thư viện): ' + r.unmatched.slice(0, 5).join(', ') + (r.unmatched.length > 5 ? '…' : '') : '') +
       (r.oldDoc.length ? '\nFile .doc cũ trang không đọc được, cần mở bằng Word và Lưu thành .docx: ' + r.oldDoc.join(', ') : '');
     cloudSay(msg.split('\n')[0], r.failed.length ? 'err' : 'ok'); alert(msg);
   }
+  let autoAdopted = false;
   async function syncDrive(manual) {
     if (syncing || !cloudOn()) return; syncing = true;
     try {
       cloudSay('Đang đồng bộ với Google Drive…');
       const f = await C().ensureFolders();
+      // File kéo tay vào Drive (giáo án, slide…): tự chuyển cho trang đọc được, một lần mỗi lần mở trang. Giữ bản gốc, không tự đưa vào Thùng rác.
+      if (!autoAdopted || manual) {
+        autoAdopted = true;
+        try {
+          const r = await C().adoptManualFiles((m) => cloudSay(m), false, true);
+          if (r && r.copied) cloudSay('Đã nhận ' + r.copied + ' file kéo tay từ Drive.', 'ok');
+        } catch (e) { console.error(e); }
+      }
       const [ga, ng] = await Promise.all([C().listTree(f.giaoan), C().list(f.nguon)]);
       const want = new Map();                                    // khóa IndexedDB -> file trên Drive
       ga.filter((x) => /\.docx$/i.test(x.name)).forEach((x) => want.set('f:' + (x.dir ? x.dir + '/' : '') + nfc(x.name), x));
@@ -694,7 +759,37 @@
     on('btn-export').onclick = exportDocx;
     on('btn-save-drive').onclick = saveToDrive;
     initCloud();
-    on('btn-preview').onclick = previewDocx;
+    on('btn-preview').onclick = () => previewDocx();
   }
+  /** Thay nội dung giáo án đang có bằng file mới (giữ nguyên tên / thư mục để slide, video vẫn gắn đúng bài). */
+  async function replaceFile(key, file) {
+    if (!/\.docx$/i.test(file.name)) throw new Error('Chỉ nhận file .docx.');
+    const rec = { name: P.base(key), buf: await readBuf(file) };
+    const dir = P.parseName(key).dir; if (dir) rec.dir = dir;
+    await store('f:' + key, rec);
+    infoCache.delete(key); await flushUploads(); await reload();
+  }
+  // Giao diện các tab khác (week.js, library.js, shell.js) dùng qua đối tượng này.
+  window.KHApp = {
+    week: () => week,
+    loading: () => loading,
+    setWeek(n) { n = Math.min(35, Math.max(1, +n || 1)); const sw = $('sel-week'); sw.value = n; sw.onchange(); },
+    ready: () => !!(ctx && ctx.tkb && ctx.nSlots && st),
+    state: () => st,
+    rows: weekRows,
+    monLabel,
+    hasGA: (mon) => !!HAS_GA[mon],
+    catalog: () => catalog,
+    candidates,
+    ppct: () => ppct,
+    problems,
+    exportDocx,
+    async attach(row, key) { await onPickGiaoAn(row, key); renderNotes(); document.dispatchEvent(new Event('kh-week')); wantPreview(); },
+    replaceFile,
+    dayIsToday(i) { const d = P.weekRange(week, DATA.mauTuan.gocTuan1).days[i]; const t = new Date(); return !!d && d.full === String(t.getDate()).padStart(2, '0') + '/' + String(t.getMonth() + 1).padStart(2, '0') + '/' + t.getFullYear(); },
+    dates: () => P.weekRange(week, DATA.mauTuan.gocTuan1),
+  };
+  document.addEventListener('kh-route', wantPreview);
+
   init().catch((e) => { console.error(e); document.body.insertAdjacentHTML('afterbegin', '<p style="color:#c62828;padding:12px">Không khởi động được: ' + e.message + '</p>'); });
 })();
