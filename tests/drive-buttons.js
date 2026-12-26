@@ -145,7 +145,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await go('#/ke-hoach'); await sleep(1500);
   ok(!(await hidden('btn-save-drive')), 'Nút "Lưu vào Drive" hiện khi đã kết nối');
   await page.evaluate(() => { window.__log.length = 0; });
-  await click('btn-save-drive'); await sleep(2500);
+  await click('btn-save-drive'); for (let i = 0; i < 80 && !(await log()).includes('upload:kehoach'); i++) await sleep(250); await sleep(300);   // chờ dựng file xong (máy chậm có thể mất >2,5 s)
   const lg = await log();
   const saved = lg.includes('upload:kehoach');
   const msg = await page.evaluate(() => document.getElementById('st-export').textContent);

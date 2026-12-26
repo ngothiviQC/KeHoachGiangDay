@@ -577,6 +577,17 @@
       (r.oldDoc.length ? '\nFile .doc cũ trang không đọc được, cần mở bằng Word và Lưu thành .docx: ' + r.oldDoc.join(', ') : '');
     cloudSay(msg.split('\n')[0], r.failed.length ? 'err' : 'ok'); alert(msg);
   }
+  /** Loại file trong thư mục nguon: ưu tiên nhãn appProperties.kind; file thiếu nhãn (tải lên bởi bản cũ / kéo tay) thì đoán theo tên. */
+  function srcKind(x) {
+    const k = x.appProperties && x.appProperties.kind;
+    if (k === 'ppct' || k === 'tkb') return k;
+    if (k || !/\.docx$/i.test(x.name) || /^~\$/.test(x.name)) return '';
+    const n = nfc(x.name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+    if (/phu\s*luc\s*(iii|3)\b/.test(n)) return 'ppct';
+    if (/thoi[\s_-]*khoa[\s_-]*bieu|\btkb\b/.test(n)) return 'tkb';
+    return '';
+  }
+  const DL_PARALLEL = 6;                                         // số file tải cùng lúc từ Drive
   let autoAdopted = false;
   async function syncDrive(manual) {
     if (syncing || !cloudOn()) return; syncing = true;
@@ -594,8 +605,8 @@
       const [ga, ng] = await Promise.all([C().listTree(f.giaoan), C().list(f.nguon)]);
       const want = new Map();                                    // khóa IndexedDB -> file trên Drive
       ga.filter((x) => /\.docx$/i.test(x.name)).forEach((x) => want.set('f:' + (x.dir ? x.dir + '/' : '') + nfc(x.name), x));
-      ng.filter((x) => x.appProperties && x.appProperties.kind === 'ppct').forEach((x) => want.set('p:' + nfc(x.name), x));
-      const tk = ng.filter((x) => x.appProperties && x.appProperties.kind === 'tkb').sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime))[0];
+      ng.filter((x) => srcKind(x) === 'ppct').forEach((x) => want.set('p:' + nfc(x.name), x));
+      const tk = ng.filter((x) => srcKind(x) === 'tkb').sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime))[0];
       if (tk) want.set('tkb', tk);
       let got = 0; let gone = 0; const localOnly = [];
       for (const k of await idb.keys()) {
@@ -604,19 +615,35 @@
         if (rec && rec.driveId && (!d || d.id !== rec.driveId) && !(s === 'tkb' && d)) { await idb.del(k); gone++; }   // đã xoá trên Drive
         else if (rec && !rec.driveId && !d) localOnly.push(s);
       }
+      // Tải song song (DL_PARALLEL file cùng lúc); gặp lỗi thì dừng nhận việc mới và báo lỗi đầu tiên như trước.
+      const todo = [];
       let i = 0;
       for (const [k, d] of want) {
         i++;
         const rec = await idb.get(k);
         if (rec && rec.driveId === d.id && rec.mtime === d.modifiedTime) continue;
-        cloudSay('Đang tải từ Google Drive ' + i + '/' + want.size + ': ' + d.name);
-        const r = { name: nfc(d.name), buf: await C().download(d.id), driveId: d.id, mtime: d.modifiedTime };
-        if (d.dir) r.dir = d.dir;
-        await idb.put(k, r);
-        infoCache.delete(k.slice(2)); got++;
+        todo.push({ k, d, i });
       }
+      let next = 0; let done = 0; let failed = null;
+      const worker = async () => {
+        while (!failed && next < todo.length) {
+          const { k, d } = todo[next++];
+          try {
+            const r = { name: nfc(d.name), buf: await C().download(d.id), driveId: d.id, mtime: d.modifiedTime };
+            if (d.dir) r.dir = d.dir;
+            await idb.put(k, r);
+            infoCache.delete(k.slice(2)); got++; done++;
+            cloudSay('Đang tải từ Google Drive ' + done + '/' + todo.length + ': ' + d.name);
+          } catch (e) { failed = failed || e; }
+        }
+      };
+      if (todo.length) cloudSay('Đang tải từ Google Drive 0/' + todo.length + '…');
+      await Promise.all(Array.from({ length: Math.min(DL_PARALLEL, todo.length) }, worker));
+      if (failed) { if (got) await reload(); throw failed; }
       if (localOnly.length && confirm('Máy này có ' + localOnly.length + ' file (giáo án, thời khóa biểu, kế hoạch giáo dục) chưa có trên Google Drive.\nĐưa lên Drive để dùng được trên máy khác (iPad…)?')) {
         pending = pending.concat(localOnly); await flushUploads();
+      } else if (!tk || !Array.from(want.keys()).some((k) => k.startsWith('p:'))) {
+        cloudSay('Đã tải giáo án, nhưng thư mục nguon trên Drive chưa có ' + [!tk ? 'thời khóa biểu' : '', !Array.from(want.keys()).some((k) => k.startsWith('p:')) ? 'kế hoạch giáo dục (Phụ lục III)' : ''].filter(Boolean).join(' và ') + '. Vào tab Dữ liệu để nạp.', 'err');
       } else cloudSay(got || gone || manual ? 'Đã đồng bộ: ' + got + ' file mới từ Drive' + (gone ? ', bỏ ' + gone + ' file đã xoá trên Drive' : '') + '.' : 'Dữ liệu đã khớp với Google Drive.', 'ok');
       if (got || gone) await reload();
     } catch (e) {

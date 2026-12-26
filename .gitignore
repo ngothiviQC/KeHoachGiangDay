@@ -9,3 +9,5 @@ js/firebase-config.js
 *-debug.log
 .DS_Store
 tests/out/
+../playwright-report/
+../playwright-results/

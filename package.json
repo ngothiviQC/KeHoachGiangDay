@@ -8,7 +8,10 @@
     "ci": "npm run check && npm test",
     "test:ui": "node tests/ui-layout.js",
     "test:drive": "node tests/drive-buttons.js",
-    "verify": "npm run check && npm test && npm run test:ui && npm run test:drive"
+    "verify": "npm run check && npm test && npm run test:ui && npm run test:drive",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:report": "playwright show-report ../playwright-report"
   },
   "repository": {
     "type": "git",
@@ -22,6 +25,7 @@
   },
   "homepage": "https://github.com/ngothiviQC/KeHoachGiangDay#readme",
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@xmldom/xmldom": "^0.9.12",
     "docx-preview": "^0.4.1",
     "fake-indexeddb": "^6.2.9",
